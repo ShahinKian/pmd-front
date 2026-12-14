@@ -40,3 +40,44 @@ test("interprets ISO and Jalali broadcast periods as calendar dates", () => {
   assert.equal(readPlanPeriod({ StartDate: "2026-02-29", EndDate: "2026-03-05" }, 31), null);
   assert.equal(readPlanPeriod({ StartDate: "2026-05-01", EndDate: "2026-04-30" }, 31), null);
 });
+
+test("shows only plans whose broadcast period includes today and diagnoses unavailable schedules", async () => {
+  const { BaseInfoError } = load("lib/base-info/types.ts");
+  const links = [31, 32, 33, 34, 35, 36].map(planId => ({
+    planId, providerId: 7, assignedAt: "2026-03-01T00:00:00Z",
+  }));
+  const detailIds = [];
+  const item = (id, fields = {}) => ({ Value: String(id), Text: `Plan ${id}`, Disabled: false, ...fields });
+  const { GET } = load("app/api/plan-providers/my/plans/enriched/route.ts", {
+    "next/server": { NextResponse: Response },
+    "@/lib/auth/request": { authenticatedPmdFetch: async () => ({ response: Response.json(links) }) },
+    "@/lib/auth/upstream": { readUpstreamBody: response => response.json() },
+    "@/lib/base-info/types": { BaseInfoError },
+    "@/lib/base-info/plan-period": { currentTehranDate: () => "2026-03-24", readPlanPeriod },
+    "@/lib/base-info/service": { baseInfoService: {
+      getNetworks: async () => ({ Data: [item(10)] }),
+      getNetworkGroups: async () => ({ Data: [item(20)] }),
+      getPlans: async () => ({ Data: [
+        item(31, { StartDate: "2026-03-24", EndDate: "2026-03-24" }),
+        ...links.slice(1).map(link => item(link.planId)),
+      ] }),
+      getPlanDetail: async planId => {
+        detailIds.push(planId);
+        if (planId === 32) return { Data: { PlanId: 32, StartDate: "2026-02-20", EndDate: "2026-03-01" } };
+        if (planId === 33) return { Data: { PlanId: 33 } };
+        if (planId === 34) throw new BaseInfoError("NETWORK", "internal network details");
+        if (planId === 36) return { Data: { PlanId: 36, StartDate: "2026-03-25", EndDate: "2026-04-04" } };
+        return { Data: { PlanId: 35, StartDate: "۱۴۰۵/۰۱/۰۱", EndDate: "۱۴۰۵/۰۱/۰۸" } };
+      },
+    } },
+  });
+
+  const response = await GET({ nextUrl: new URL("https://pmd.test/my/plans?activeOnly=true") });
+  const result = await response.json();
+
+  assert.deepEqual(result.plans.map(plan => plan.planId), [31, 35]);
+  assert.deepEqual(result.scheduleIssues, ["INVALID_PERIOD", "NETWORK"]);
+  assert.equal(result.scheduleUnavailableCount, 2);
+  assert.deepEqual(detailIds, [32, 33, 34, 35, 36]);
+  assert.equal(JSON.stringify(result).includes("internal network details"), false);
+});

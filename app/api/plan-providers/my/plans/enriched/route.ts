@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import { authenticatedPmdFetch } from "@/lib/auth/request";
 import { readUpstreamBody } from "@/lib/auth/upstream";
 import { baseInfoService } from "@/lib/base-info/service";
-import type { BaseInfoItem } from "@/lib/base-info/types";
+import { BaseInfoError, type BaseInfoItem } from "@/lib/base-info/types";
 import { currentTehranDate, readPlanPeriod } from "@/lib/base-info/plan-period";
-import type { ActiveProviderPlans, PlanProviderLink } from "@/lib/plan-providers/types";
+import type { ActiveProviderPlans, PlanProviderLink, PlanScheduleIssue } from "@/lib/plan-providers/types";
 
 type ResolvedPlan = {
   title: string;
@@ -86,10 +86,11 @@ export async function GET(request: NextRequest) {
   const links = Array.isArray(body) ? body as PlanProviderLink[] : [];
 
   let resolved = new Map<number, ResolvedPlan>();
+  let lookupError: unknown;
   try {
     resolved = await resolvePlanNames([...new Set(links.map(link => link.planId))]);
-  } catch {
-    // صفحه همچنان پاسخ می‌دهد؛ فقط موارد resolve نشده پیام مناسب خواهند داشت.
+  } catch (error) {
+    lookupError = error;
   }
 
   const enriched = links.map(link => {
@@ -106,20 +107,41 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(enriched);
 
   const today = currentTehranDate();
-  const result: ActiveProviderPlans = { plans: [], scheduleUnavailableCount: 0 };
+  const result: ActiveProviderPlans = { plans: [], scheduleUnavailableCount: 0, scheduleIssues: [] };
+  const scheduleIssues = new Set<PlanScheduleIssue>();
   const batchSize = 6;
   for (let offset = 0; offset < enriched.length; offset += batchSize) {
     const batch = enriched.slice(offset, offset + batchSize);
-    const periods = await Promise.allSettled(batch.map(async plan =>
-      resolved.get(plan.planId)?.period ?? readPlanPeriod((await baseInfoService.getPlanDetail(plan.planId)).Data, plan.planId)));
+    const periods = await Promise.allSettled(batch.map(async plan => {
+      const knownPeriod = resolved.get(plan.planId)?.period;
+      if (knownPeriod) return knownPeriod;
+
+      // A server-wide configuration or credential error applies to every detail request.
+      if (lookupError instanceof BaseInfoError &&
+          (lookupError.code === "CONFIGURATION" || lookupError.code === "UNAUTHORIZED")) {
+        throw lookupError;
+      }
+
+      const detail = await baseInfoService.getPlanDetail(plan.planId);
+      return readPlanPeriod(detail.Data, plan.planId);
+    }));
     for (const [index, response] of periods.entries()) {
-      if (response.status === "rejected" || !response.value) {
+      const plan = batch[index];
+      if (response.status === "rejected") {
+        const error: unknown = response.reason;
+        const scheduleIssue = error instanceof BaseInfoError ? error.code : "UPSTREAM";
         result.scheduleUnavailableCount++;
+        scheduleIssues.add(scheduleIssue);
+      } else if (!response.value) {
+        result.scheduleUnavailableCount++;
+        scheduleIssues.add("INVALID_PERIOD");
       } else if (response.value.startDate <= today && today <= response.value.endDate) {
-        result.plans.push({ ...batch[index], ...response.value });
+        result.plans.push({ ...plan, ...response.value });
       }
     }
   }
+
+  result.scheduleIssues = [...scheduleIssues];
 
   return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
 }

@@ -1,3 +1,5 @@
+import type { BaseInfoErrorCode } from "@/lib/base-info/types";
+
 export interface PlanProviderLink {
   planId: number;
   providerId: number;
@@ -10,7 +12,10 @@ export interface EnrichedProviderPlan extends PlanProviderLink {
   networkGroupId: number | null;
 }
 
+export type PlanScheduleIssue = BaseInfoErrorCode | "INVALID_PERIOD";
+
 export interface ActiveProviderPlans {
   plans: (EnrichedProviderPlan & { startDate: string; endDate: string })[];
   scheduleUnavailableCount: number;
+  scheduleIssues: PlanScheduleIssue[];
 }

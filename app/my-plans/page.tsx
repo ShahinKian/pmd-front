@@ -5,12 +5,23 @@ import { CalendarClock, FolderKanban } from "lucide-react";
 import DashboardShell, { Breadcrumb } from "@/components/layout/dashboard-shell";
 import { useSession } from "@/hooks/use-session";
 import { displayDate } from "@/lib/certificate/format";
-import type { ActiveProviderPlans } from "@/lib/plan-providers/types";
+import type { ActiveProviderPlans, PlanScheduleIssue } from "@/lib/plan-providers/types";
+
+const scheduleIssueLabels: Record<PlanScheduleIssue, string> = {
+  CONFIGURATION: "تنظیمات اتصال سرویس اطلاعات پایه کامل نیست.",
+  UNAUTHORIZED: "سرویس اطلاعات پایه دسترسی را نپذیرفت.",
+  NETWORK: "سرور برنامه به سرویس اطلاعات پایه دسترسی ندارد.",
+  TIMEOUT: "سرویس اطلاعات پایه در زمان مقرر پاسخ نداد.",
+  INVALID_RESPONSE: "پاسخ سرویس اطلاعات پایه قالب مورد انتظار را ندارد.",
+  INVALID_PERIOD: "پاسخ سرویس بازهٔ شروع و پایان قابل استفاده ندارد.",
+  BAD_REQUEST: "سرویس اطلاعات پایه درخواست این برنامه را نپذیرفت.",
+  UPSTREAM: "سرویس اطلاعات پایه در دریافت جزئیات این برنامه خطا داد.",
+};
 
 export default function MyPlansPage() {
   const { data: session } = useSession();
   const isProvider = session?.user.roles.includes("Providers") ?? false;
-  const { data, error, isLoading, mutate } = useSWR<ActiveProviderPlans>(
+  const { data, error, isLoading, isValidating, mutate } = useSWR<ActiveProviderPlans>(
     isProvider ? "/plan-providers/my/plans/enriched?activeOnly=true" : null,
   );
 
@@ -33,8 +44,13 @@ export default function MyPlansPage() {
 
       {data?.scheduleUnavailableCount ? (
         <div className="alert alert-error mb-4" role="alert">
-          بازه زمانی برخی برنامه‌ها از سرویس اطلاعات پایه دریافت نشد.{" "}
-          <button className="underline" type="button" onClick={()=>void mutate()}>تلاش مجدد</button>
+          <div>
+            <p>بازهٔ زمانی {data.scheduleUnavailableCount.toLocaleString("fa-IR")} برنامه قابل بررسی نبود.</p>
+            {data.scheduleIssues?.map(issue => <p key={issue}>{scheduleIssueLabels[issue]}</p>)}
+          </div>
+          <button type="button" className="underline" disabled={isValidating} onClick={() => void mutate()}>
+            {isValidating ? "در حال بررسی…" : "تلاش مجدد"}
+          </button>
         </div>
       ) : null}
 
@@ -55,7 +71,7 @@ export default function MyPlansPage() {
         </section>
       ) : null}
 
-      {data?.plans.length === 0 ? (
+      {data?.plans.length === 0 && data.scheduleUnavailableCount === 0 ? (
         <div className="card" style={{textAlign:"center",padding:36}}>
           <FolderKanban size={30} style={{margin:"0 auto 10px"}}/>
           <strong>برنامه‌ای با بازه زمانی معتبر برای امروز یافت نشد.</strong>

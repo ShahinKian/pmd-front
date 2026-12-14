@@ -60,7 +60,7 @@ export async function baseInfoGet<T>(
 
   if (!response.ok) {
     if (response.status === 400) throw new BaseInfoError("BAD_REQUEST", "Base Info rejected the request.", 400);
-    if (response.status === 401) throw new BaseInfoError("UNAUTHORIZED", "Base Info credentials were rejected.", 502);
+    if (response.status === 401 || response.status === 403) throw new BaseInfoError("UNAUTHORIZED", "Base Info credentials were rejected.", 502);
     throw new BaseInfoError("UPSTREAM", "Base Info service returned an error.", 502);
   }
 
