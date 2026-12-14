@@ -176,12 +176,12 @@ export function createForecastWorkflowSample() {
   });
 }
 
-export const generalSupervisorProfileSampleName = "شناسنامه برنامه با ناظر عمومی";
+export const generalSupervisorProfileSampleName = "شناسنامه برنامه با ناظر عمومی و مسیر اصلاح";
 
 export function createGeneralSupervisorProfileSample(supervisorRoleId: string, planningRoleId: string) {
   return createWorkflowSample({
     name: generalSupervisorProfileSampleName,
-    description: "تهیه‌کننده، مدیر گروه، ناظر، مدیر پخش و مدیر اطلاعات برنامه‌ریزی به‌ترتیب شناسنامه را بررسی می‌کنند.",
+    description: "تهیه‌کننده، مدیر گروه، ناظر، مدیر پخش و مدیر اطلاعات برنامه‌ریزی به‌ترتیب شناسنامه را بررسی می‌کنند. ناظر و مدیر پخش می‌توانند شناسنامه را برای اصلاح به مدیر گروه برگردانند.",
     nodes: [
       { key: "producer", name: "ارسال تهیه‌کننده", type: 1, assignedRole: "Providers", isStart: true, sortOrder: 1, x: 1500, y: 180 },
       { key: "group", name: "بررسی مدیر گروه", type: 1, assignedRole: "NetworkGroupManager", sortOrder: 2, x: 1200, y: 180 },
@@ -194,7 +194,9 @@ export function createGeneralSupervisorProfileSample(supervisorRoleId: string, p
       { from: "producer", to: "group", name: "ارسال به مدیر گروه", outcome: "submit", priority: 0 },
       { from: "group", to: "supervisor", name: "ارجاع به ناظر", outcome: "approve", priority: 0 },
       { from: "supervisor", to: "broadcast", name: "ارجاع به مدیر پخش", outcome: "approve", priority: 0 },
+      { from: "supervisor", to: "group", name: "بازگشت برای اصلاح به مدیر گروه", outcome: "return-for-edit", priority: 1 },
       { from: "broadcast", to: "planning", name: "ارجاع به مدیر اطلاعات برنامه‌ریزی", outcome: "approve", priority: 0 },
+      { from: "broadcast", to: "group", name: "بازگشت برای اصلاح به مدیر گروه", outcome: "return-for-edit", priority: 1 },
       { from: "planning", to: "end", name: "تأیید نهایی", outcome: "approve", priority: 0 },
     ],
   });
