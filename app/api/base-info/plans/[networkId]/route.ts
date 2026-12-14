@@ -3,7 +3,7 @@ import { authenticatedBaseInfoRoute } from "@/lib/base-info/auth-route";
 import { BaseInfoError } from "@/lib/base-info/types";
 import { positiveRouteId } from "@/lib/base-info/route";
 import { baseInfoService } from "@/lib/base-info/service";
-import { currentTehranDate, isPlanDisabled, jalaliYearPeriod, periodsOverlap, planAvailability, readPlanPeriod } from "@/lib/base-info/plan-period";
+import { compareActivePlansFirst, currentTehranDate, isPlanDisabled, jalaliYearPeriod, periodsOverlap, planAvailability, readPlanPeriod } from "@/lib/base-info/plan-period";
 import type { PlanSchedule } from "@/lib/base-info/plan-period";
 import type { BaseInfoItem } from "@/lib/base-info/types";
 
@@ -63,6 +63,6 @@ export async function GET(
         }
       });
     }
-    return { ...plans, Data: matching, Today: today, ScheduleUnavailableCount: scheduleUnavailableCount };
+    return { ...plans, Data: matching.sort(compareActivePlansFirst), Today: today, ScheduleUnavailableCount: scheduleUnavailableCount };
   });
 }

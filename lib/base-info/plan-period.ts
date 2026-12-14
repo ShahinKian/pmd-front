@@ -30,6 +30,13 @@ export function isPlanActiveOn(period: PlanPeriod, date: string): boolean {
 
 export type PlanAvailability = "active" | "upcoming" | "expired" | "disabled" | "unverified";
 
+export function compareActivePlansFirst(
+  left: { availability: PlanAvailability },
+  right: { availability: PlanAvailability },
+): number {
+  return Number(right.availability === "active") - Number(left.availability === "active");
+}
+
 export type PlanSchedule =
   | (PlanPeriod & { availability: Exclude<PlanAvailability, "unverified"> })
   | { startDate: null; endDate: null; availability: "unverified" | "disabled" };

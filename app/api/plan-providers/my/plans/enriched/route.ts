@@ -4,7 +4,7 @@ import { authenticatedPmdFetch } from "@/lib/auth/request";
 import { readUpstreamBody } from "@/lib/auth/upstream";
 import { baseInfoService } from "@/lib/base-info/service";
 import { BaseInfoError, type BaseInfoItem } from "@/lib/base-info/types";
-import { currentTehranDate, isPlanActiveOn, isPlanDisabled, jalaliYearPeriod, periodsOverlap, planAvailability, readPlanPeriod } from "@/lib/base-info/plan-period";
+import { compareActivePlansFirst, currentTehranDate, isPlanActiveOn, isPlanDisabled, jalaliYearPeriod, periodsOverlap, planAvailability, readPlanPeriod } from "@/lib/base-info/plan-period";
 import type { ScheduledProviderPlans, PlanProviderLink, PlanScheduleIssue } from "@/lib/plan-providers/types";
 
 type ResolvedPlan = {
@@ -223,6 +223,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  result.plans.sort(compareActivePlansFirst);
   result.scheduleIssues = [...scheduleIssues];
 
   return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });

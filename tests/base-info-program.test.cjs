@@ -100,7 +100,7 @@ test("shows only plans whose broadcast period includes today and diagnoses unava
 
   const annual = await GET({ nextUrl: new URL("https://pmd.test/my/plans?currentYear=true") });
   assert.deepEqual((await annual.json()).plans.map(plan => [plan.planId, plan.availability]), [
-    [31, "active"], [33, "unverified"], [34, "unverified"], [35, "active"], [36, "upcoming"], [37, "disabled"], [38, "upcoming"],
+    [31, "active"], [35, "active"], [33, "unverified"], [34, "unverified"], [36, "upcoming"], [37, "disabled"], [38, "upcoming"],
   ]);
 });
 
@@ -152,7 +152,6 @@ test("uses plan detail and estimate names when the network catalog cannot load",
 
 test("network program management marks annual plans unavailable while preserving active-only and unfiltered requests", async () => {
   const fullList = [
-    { Value: "51", Text: "از امروز", Disabled: false, start_date: "2026-03-24", end_date: "2026-03-26" },
     { Value: "52", Text: "تا امروز", Disabled: false },
     { Value: "53", Text: "منقضی", Disabled: false, StartDate: "2026-03-20", EndDate: "2026-03-23" },
     { Value: "54", Text: "بدون تاریخ", Disabled: false },
@@ -160,6 +159,7 @@ test("network program management marks annual plans unavailable while preserving
     { Value: "56", Text: "باطل", Disabled: false, IsCancelled: true, StartDate: "2026-03-22", EndDate: "2026-03-27" },
     { Value: "57", Text: "سال قبل", Disabled: false, StartDate: "2026-03-14", EndDate: "2026-03-20" },
     { Value: "58", Text: planWithDatedTitle, Disabled: false },
+    { Value: "51", Text: "از امروز", Disabled: false, start_date: "2026-03-24", end_date: "2026-03-26" },
   ];
   const detailIds = [];
   const { GET } = load("app/api/base-info/plans/[networkId]/route.ts", {
@@ -185,14 +185,14 @@ test("network program management marks annual plans unavailable while preserving
   const annual = await GET({ nextUrl: new URL("https://pmd.test/plans/10?networkGroupId=20&currentYear=true") }, params);
   const existing = await GET({ nextUrl: new URL("https://pmd.test/plans/10?networkGroupId=20") }, params);
 
-  assert.deepEqual(management.Data.map(plan => plan.Value), ["51", "52"]);
+  assert.deepEqual(management.Data.map(plan => plan.Value), ["52", "51"]);
   assert.equal(management.ScheduleUnavailableCount, 1);
   assert.deepEqual(annual.Data.map(row => [row.Value, row.availability, row.Disabled]), [
-    ["51", "active", false], ["52", "active", false], ["53", "expired", true], ["54", "unverified", true],
+    ["52", "active", false], ["51", "active", false], ["53", "expired", true], ["54", "unverified", true],
     ["55", "upcoming", true], ["56", "disabled", true], ["58", "upcoming", true],
   ]);
   assert.deepEqual(annual.Data.find(row => row.Value === "54"), {
-    ...fullList[3], Disabled: true, availability: "unverified", startDate: null, endDate: null,
+    ...fullList.find(row => row.Value === "54"), Disabled: true, availability: "unverified", startDate: null, endDate: null,
   });
   assert.equal(annual.Today, "2026-03-24");
   assert.deepEqual(detailIds, [52, 54, 52, 54]);
