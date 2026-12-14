@@ -69,6 +69,22 @@ export function isPlanDisabled(data: unknown, planId: number): boolean {
     ["cancelled", "canceled", "void", "voided", "invalid", "باطل", "ابطال شده", "ابطال‌شده", "لغوشده", "لغو شده"].includes(status);
 }
 
+// Some catalog rows carry the schedule as a parenthesized suffix in their title.
+const titlePeriod = /\(\s*(\d{4}[/-]\d{1,2}[/-]\d{1,2})\s*(?:[-–—−]|تا)\s*(\d{4}[/-]\d{1,2}[/-]\d{1,2})\s*\)\s*$/u;
+
+function validatedPeriod(start: unknown, end: unknown): PlanPeriod | null {
+  const startDate = calendarDate(start);
+  const endDate = calendarDate(end);
+  return startDate && endDate && startDate <= endDate ? { startDate, endDate } : null;
+}
+
+function readTitlePeriod(value: unknown): PlanPeriod | null {
+  if (typeof value !== "string") return null;
+  const title = asciiDigits(value).replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "");
+  const dates = titlePeriod.exec(title);
+  return dates ? validatedPeriod(dates[1], dates[2]) : null;
+}
+
 export function readPlanPeriod(data: unknown, planId: number): PlanPeriod | null {
   const fields = readPlanFields(data, planId);
   if (!fields) return null;
@@ -80,9 +96,9 @@ export function readPlanPeriod(data: unknown, planId: number): PlanPeriod | null
     ["startdate", "enddate"],
     ["fromdate", "todate"],
   ]) {
-    const startDate = calendarDate(fields[start]);
-    const endDate = calendarDate(fields[end]);
-    if (startDate && endDate && startDate <= endDate) return { startDate, endDate };
+    const period = validatedPeriod(fields[start], fields[end]);
+    if (period) return period;
   }
-  return null;
+
+  return readTitlePeriod(fields.text) ?? readTitlePeriod(fields.planname);
 }

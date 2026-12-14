@@ -42,9 +42,23 @@ test("interprets ISO and Jalali broadcast periods as calendar dates", () => {
   assert.equal(readPlanPeriod({ StartDate: "2026-05-01", EndDate: "2026-04-30" }, 31), null);
 });
 
+const planWithDatedTitle = "|یک امضای مهم --(۱۴۰۵/۰۷/۲۷-۱۴۰۵/۱۲/۲۹)";
+
+test("reads a valid date suffix from real catalog title format and prefers structured dates", () => {
+  const expected = { startDate: "2026-10-19", endDate: "2027-03-20" };
+  assert.deepEqual(readPlanPeriod({ Value: "31", Text: planWithDatedTitle }, 31), expected);
+  assert.deepEqual(readPlanPeriod({ PlanId: 31, PlanName: "برنامه (١٤٠٥/٠٧/٢٧ تا ١٤٠٥/١٢/٢٩)\u200f" }, 31), expected);
+  assert.equal(planAvailability(expected, "2026-12-14", false), "active");
+  assert.deepEqual(readPlanPeriod({ Text: planWithDatedTitle, StartDate: "2026-11-01", EndDate: "2026-11-04" }, 31),
+    { startDate: "2026-11-01", endDate: "2026-11-04" });
+  assert.equal(readPlanPeriod({ Text: "برنامه (۱۴۰۵/۰۷/۳۰-۱۴۰۵/۰۷/۲۷)" }, 31), null);
+  assert.equal(readPlanPeriod({ Text: "برنامه (۱۴۰۵/۰۷/۳۱-۱۴۰۵/۱۲/۲۹)" }, 31), null);
+  assert.equal(readPlanPeriod({ PlanId: 32, Text: planWithDatedTitle }, 31), null);
+});
+
 test("shows only plans whose broadcast period includes today and diagnoses unavailable schedules", async () => {
   const { BaseInfoError } = load("lib/base-info/types.ts");
-  const links = [31, 32, 33, 34, 35, 36, 37].map(planId => ({
+  const links = [31, 32, 33, 34, 35, 36, 37, 38].map(planId => ({
     planId, providerId: 7, assignedAt: "2026-03-01T00:00:00Z",
   }));
   const detailIds = [];
@@ -60,8 +74,9 @@ test("shows only plans whose broadcast period includes today and diagnoses unava
       getNetworkGroups: async () => ({ Data: [item(20)] }),
       getPlans: async () => ({ Data: [
         item(31, { StartDate: "2026-03-24", EndDate: "2026-03-24" }),
-        ...links.slice(1, -1).map(link => item(link.planId)),
+        ...links.slice(1, -2).map(link => item(link.planId)),
         item(37, { Disabled: true, StartDate: "2026-03-24", EndDate: "2026-03-25" }),
+        item(38, { Text: planWithDatedTitle }),
       ] }),
       getPlanDetail: async planId => {
         detailIds.push(planId);
@@ -85,7 +100,7 @@ test("shows only plans whose broadcast period includes today and diagnoses unava
 
   const annual = await GET({ nextUrl: new URL("https://pmd.test/my/plans?currentYear=true") });
   assert.deepEqual((await annual.json()).plans.map(plan => [plan.planId, plan.availability]), [
-    [31, "active"], [33, "unverified"], [34, "unverified"], [35, "active"], [36, "upcoming"], [37, "disabled"],
+    [31, "active"], [33, "unverified"], [34, "unverified"], [35, "active"], [36, "upcoming"], [37, "disabled"], [38, "upcoming"],
   ]);
 });
 
@@ -144,6 +159,7 @@ test("network program management marks annual plans unavailable while preserving
     { Value: "55", Text: "آینده", Disabled: false, StartDate: "2026-03-25", EndDate: "2026-03-28" },
     { Value: "56", Text: "باطل", Disabled: false, IsCancelled: true, StartDate: "2026-03-22", EndDate: "2026-03-27" },
     { Value: "57", Text: "سال قبل", Disabled: false, StartDate: "2026-03-14", EndDate: "2026-03-20" },
+    { Value: "58", Text: planWithDatedTitle, Disabled: false },
   ];
   const detailIds = [];
   const { GET } = load("app/api/base-info/plans/[networkId]/route.ts", {
@@ -173,7 +189,7 @@ test("network program management marks annual plans unavailable while preserving
   assert.equal(management.ScheduleUnavailableCount, 1);
   assert.deepEqual(annual.Data.map(row => [row.Value, row.availability, row.Disabled]), [
     ["51", "active", false], ["52", "active", false], ["53", "expired", true], ["54", "unverified", true],
-    ["55", "upcoming", true], ["56", "disabled", true],
+    ["55", "upcoming", true], ["56", "disabled", true], ["58", "upcoming", true],
   ]);
   assert.deepEqual(annual.Data.find(row => row.Value === "54"), {
     ...fullList[3], Disabled: true, availability: "unverified", startDate: null, endDate: null,
