@@ -9,11 +9,8 @@ import DashboardShell, { Breadcrumb } from "@/components/layout/dashboard-shell"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import StatusAlert from "@/components/ui/status-alert";
 import { useSession } from "@/hooks/use-session";
-import { roleLabel, SYSTEM_ROLES } from "@/lib/auth/roles";
-import type { RoleResponse } from "@/lib/auth/types";
 import { apiClient, apiErrorMessage } from "@/lib/http/client";
 import {
   workflowStatusLabels,
@@ -22,13 +19,9 @@ import {
 } from "@/lib/workflows/types";
 import {
   createForecastWorkflowSample,
-  createGeneralSupervisorProfileSample,
-  generalSupervisorProfileSampleName,
-  createProgramProfileWorkflowSample,
   createProgramProfileNoCodeSample,
   programProfileNoCodeSampleName,
   forecastWorkflowSampleName,
-  programProfileWorkflowSampleName,
 } from "@/lib/workflows/samples";
 
 import { copyWorkflow, WorkflowCopyError } from "@/lib/workflows/copy";
@@ -37,15 +30,8 @@ export default function WorkflowsPage() {
   const router = useRouter();
   const { data: session } = useSession();
   const { data, error, isLoading, mutate } = useSWR<WorkflowDefinition[]>("/workflows");
-  const roleCatalog = useSWR<RoleResponse[]>(session?.isSystemAdmin ? "/auth/roles" : null);
-  const [supervisorRoleId, setSupervisorRoleId] = useState("");
-  const [planningRoleId, setPlanningRoleId] = useState("");
-  const catalogRoles = roleCatalog.data ?? [];
-  const planningRole = planningRoleId || catalogRoles.find(role => role.systemKey === SYSTEM_ROLES.PlanningInformation)?.id || "";
-  const supervisorRoles = catalogRoles.filter(role => !role.isSystemRole);
-  const generalSupervisorSample = data?.find(item => item.name === generalSupervisorProfileSampleName);
   const [creating, setCreating] = useState(false);
-  const [creatingSample, setCreatingSample] = useState<"forecast" | "program-profile" | "general-supervisor" | null>(null);
+  const [creatingSample, setCreatingSample] = useState<"forecast" | "program-profile" | null>(null);
   const [message, setMessage] = useState("");
 
   const [copySource, setCopySource] = useState<WorkflowDefinition | null>(null);
@@ -100,7 +86,7 @@ export default function WorkflowsPage() {
   }
 
   async function openOrCreateSample(
-    kind: "forecast" | "program-profile" | "general-supervisor",
+    kind: "forecast" | "program-profile",
     sampleName: string,
     factory: () => Promise<WorkflowDefinition>,
   ) {
@@ -163,24 +149,6 @@ export default function WorkflowsPage() {
             </Button>
             <Button
               variant="outline"
-              onClick={() =>
-                openOrCreateSample(
-                  "program-profile",
-                  programProfileWorkflowSampleName,
-                  createProgramProfileWorkflowSample,
-                )
-              }
-              disabled={creatingSample !== null}
-            >
-              {creatingSample === "program-profile" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <WandSparkles className="h-4 w-4" />
-              )}
-              نمونه فرآیند شناسنامه برنامه
-            </Button>
-            <Button
-              variant="outline"
               onClick={() => openOrCreateSample("program-profile", programProfileNoCodeSampleName, createProgramProfileNoCodeSample)}
               disabled={creatingSample !== null}
             >
@@ -204,38 +172,6 @@ export default function WorkflowsPage() {
           message="تعریف و ویرایش Workflow فقط برای مدیر سیستم مجاز است."
           className="mb-5"
         />
-      ) : null}
-
-      {session?.isSystemAdmin ? (
-        <section className="mb-6 rounded-xl border bg-card p-5">
-          <h2 className="mb-3 font-semibold">{generalSupervisorProfileSampleName}</h2>
-          <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
-            <label className="field">
-              <span className="label">نقش ناظر</span>
-              <SearchableSelect className="select" value={supervisorRoleId} onChange={event => setSupervisorRoleId(event.target.value)} disabled={roleCatalog.isLoading}>
-                <option value="">{roleCatalog.isLoading ? "در حال دریافت نقش‌ها…" : "نقش سفارشی ناظر را انتخاب کنید"}</option>
-                {supervisorRoles.map(role => <option key={role.id} value={role.id}>{roleLabel(role)}</option>)}
-              </SearchableSelect>
-            </label>
-            <label className="field">
-              <span className="label">نقش مدیر اطلاعات برنامه‌ریزی</span>
-              <SearchableSelect className="select" value={planningRole} onChange={event => setPlanningRoleId(event.target.value)} disabled={roleCatalog.isLoading}>
-                <option value="">انتخاب نقش</option>
-                {catalogRoles.map(role => <option key={role.id} value={role.id}>{roleLabel(role)}</option>)}
-              </SearchableSelect>
-            </label>
-            <Button
-              variant="outline"
-              disabled={creatingSample !== null || (!generalSupervisorSample && (!supervisorRoleId || !planningRole || supervisorRoleId === planningRole))}
-              onClick={() => openOrCreateSample("general-supervisor", generalSupervisorProfileSampleName,
-                () => createGeneralSupervisorProfileSample(supervisorRoleId, planningRole))}
-            >
-              {creatingSample === "general-supervisor" ? <Loader2 className="size-4 animate-spin" /> : <WandSparkles className="size-4" />}
-              {generalSupervisorSample ? "باز کردن الگوی پنج‌مرحله‌ای" : "ساخت الگوی پنج‌مرحله‌ای"}
-            </Button>
-          </div>
-          {roleCatalog.error ? <p className="mt-2 text-sm text-destructive" role="alert">دریافت نقش‌ها ناموفق بود. <button type="button" className="underline" onClick={() => void roleCatalog.mutate()}>تلاش مجدد</button></p> : null}
-        </section>
       ) : null}
 
       {session?.isSystemAdmin ? (
