@@ -11,7 +11,9 @@ import { useSession } from "@/hooks/use-session";
 import { apiClient, apiErrorMessage } from "@/lib/http/client";
 import { showToast } from "@/lib/ui/toast";
 import type { BaseInfoListResponse } from "@/lib/base-info/browser-types";
-import type { PlanProviderLink } from "@/lib/plan-providers/types";
+import { planAvailabilityLabels, type PlanProviderLink } from "@/lib/plan-providers/types";
+import type { PlanAvailability, PlanPeriod } from "@/lib/base-info/plan-period";
+import { displayDate } from "@/lib/certificate/format";
 import { Switch } from "@/components/ui/switch";
 
 import { normalizeSearch } from "@/lib/base-info/search";
@@ -40,13 +42,18 @@ export default function PlanProvidersPage() {
   const [deletingProviderId, setDeletingProviderId] = useState<number | null>(null);
 
   const groupsUrl = networkId ? `/base-info/network-groups/${networkId}` : null;
-  const plansUrl = canManage && networkId && networkGroupId ? `/base-info/plans/${networkId}?networkGroupId=${networkGroupId}&activeOnly=true` : null;
+  const plansUrl = canManage && networkId && networkGroupId ? `/base-info/plans/${networkId}?networkGroupId=${networkGroupId}&currentYear=true` : null;
   const { data: groups, isLoading: groupsLoading, error: groupsError } = useSWR<BaseInfoListResponse>(groupsUrl);
   const providersUrl = networkId ? `/base-info/providers/${networkId}` : null;
-  const assignmentsUrl = planId ? `/plan-providers/plans/${planId}/providers` : null;
 
   const { data: plans, isLoading: plansLoading, isValidating: plansValidating, error: plansError, mutate: reloadPlans } =
-    useSWR<BaseInfoListResponse & { ScheduleUnavailableCount: number }>(plansUrl);
+    useSWR<Omit<BaseInfoListResponse, "Data"> & {
+      Data: (BaseInfoListResponse["Data"][number] & PlanPeriod & { availability: PlanAvailability })[];
+      Today: string;
+      ScheduleUnavailableCount: number;
+    }>(plansUrl);
+  const selectedPlanIsActive = plans?.Data.some(plan => toPositiveInt(plan.Value) === planId && !plan.Disabled) ?? false;
+  const assignmentsUrl = selectedPlanIsActive ? `/plan-providers/plans/${planId}/providers` : null;
   const { data: providers, isLoading: providersLoading, error: providersError } =
     useSWR<BaseInfoListResponse>(providersUrl);
   const {
@@ -56,19 +63,10 @@ export default function PlanProvidersPage() {
   } = useSWR<PlanProviderLink[]>(assignmentsUrl);
 
 
-  const planOptions = useMemo(
-    () =>
-      (plans?.Data ?? [])
-        .map((item) => ({
-          id: toPositiveInt(item.Value),
-          label: item.Text,
-          disabled: item.Disabled,
-        }))
-        .filter((item): item is { id: number; label: string; disabled: boolean } => item.id !== null),
-    [plans],
-  );
-
-  const selectedPlanIsActive = planOptions.some(plan => plan.id === planId && !plan.disabled);
+  const planOptions = (plans?.Data ?? []).flatMap(item => {
+    const id = toPositiveInt(item.Value);
+    return id === null ? [] : [{ ...item, id }];
+  });
 
   const providerOptions = useMemo(
     () =>
@@ -215,21 +213,24 @@ export default function PlanProvidersPage() {
           {networkGroupId ? (
             <section className="card" style={{padding:0,overflow:"hidden",marginBottom:18}}>
               <div style={{padding:18,borderBottom:"1px solid var(--border)"}}>
-                <strong>فهرست برنامه‌های فعال امروز</strong>
+                <strong>فهرست برنامه‌های امسال</strong>
+                {plans?.Today && <div className="muted text-sm">امروز {displayDate(plans.Today)}</div>}
                 <div className="muted" style={{fontSize:12,marginTop:4}}>برای مدیریت تهیه‌کننده، روی «تهیه‌کننده برنامه» کلیک کنید.</div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-sm">
-                  <thead className="bg-default-50"><tr><th className="p-3">نام برنامه</th><th className="p-3">عملیات</th></tr></thead>
+                  <thead className="bg-default-50"><tr><th className="p-3">نام برنامه</th><th className="p-3">بازهٔ پخش</th><th className="p-3">وضعیت</th><th className="p-3">عملیات</th></tr></thead>
                   <tbody className="divide-y divide-default-100">
                     {planOptions.map(plan => (
                       <tr key={plan.id} className={planId===plan.id?"bg-green-50/60":""}>
-                        <td className="p-3 font-semibold">{plan.label}</td>
+                        <td className="p-3 font-semibold">{plan.Text}</td>
+                        <td className="p-3">{displayDate(plan.startDate)} تا {displayDate(plan.endDate)}</td>
+                        <td className="p-3">{planAvailabilityLabels[plan.availability]}</td>
                         <td className="p-3">
                           <button
                             type="button"
                             className={planId===plan.id?"btn btn-primary":"btn btn-outline"}
-                            disabled={plan.disabled}
+                            disabled={plan.Disabled}
                             onClick={()=>changePlan(String(plan.id))}
                           >
                             <UsersRound size={16}/>تهیه‌کننده برنامه
@@ -246,7 +247,7 @@ export default function PlanProvidersPage() {
                 <button className="underline" type="button" disabled={plansValidating} onClick={() => void reloadPlans()}>تلاش مجدد</button>
               </div> : null}
               {plans && !plansLoading && !plansError && !plans.ScheduleUnavailableCount && planOptions.length === 0 ?
-                <div className="p-6 text-center muted">برنامهٔ فعالی برای امروز در این گروه یافت نشد.</div> : null}
+                <div className="p-6 text-center muted">برنامه‌ای برای سال شمسی جاری در این گروه یافت نشد.</div> : null}
             </section>
           ) : null}
 

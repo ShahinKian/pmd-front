@@ -4,14 +4,15 @@ import { authenticatedPmdFetch } from "@/lib/auth/request";
 import { readUpstreamBody } from "@/lib/auth/upstream";
 import { baseInfoService } from "@/lib/base-info/service";
 import { BaseInfoError, type BaseInfoItem } from "@/lib/base-info/types";
-import { currentTehranDate, isPlanActiveOn, readPlanPeriod } from "@/lib/base-info/plan-period";
-import type { ActiveProviderPlans, PlanProviderLink, PlanScheduleIssue } from "@/lib/plan-providers/types";
+import { currentTehranDate, isPlanActiveOn, isPlanDisabled, jalaliYearPeriod, periodsOverlap, planAvailability, readPlanPeriod } from "@/lib/base-info/plan-period";
+import type { ScheduledProviderPlans, PlanProviderLink, PlanScheduleIssue } from "@/lib/plan-providers/types";
 
 type ResolvedPlan = {
   title: string | null;
   networkId: number;
   networkGroupId: number;
   period: ReturnType<typeof readPlanPeriod>;
+  disabled: boolean;
 };
 
 function positiveInt(value: unknown): number | null {
@@ -79,6 +80,7 @@ async function resolvePlanNames(planIds: number[]): Promise<Map<number, Resolved
             networkId,
             networkGroupId: batch[index],
             period: readPlanPeriod(plan, planId),
+            disabled: isPlanDisabled(plan, planId),
           });
         }
       }
@@ -120,12 +122,14 @@ export async function GET(request: NextRequest) {
     };
   });
 
-  if (request.nextUrl.searchParams.get("activeOnly") !== "true")
+  const currentYear = request.nextUrl.searchParams.get("currentYear") === "true";
+  if (!currentYear && request.nextUrl.searchParams.get("activeOnly") !== "true")
     return NextResponse.json(enriched);
 
   const today = currentTehranDate();
-  const result: ActiveProviderPlans = {
-    assignedCount: links.length, plans: [], scheduleUnavailableCount: 0, scheduleIssues: [], nameUnavailableCount: 0,
+  const year = jalaliYearPeriod(today);
+  const result: ScheduledProviderPlans = {
+    today, assignedCount: links.length, plans: [], scheduleUnavailableCount: 0, scheduleIssues: [], nameUnavailableCount: 0,
   };
   const scheduleIssues = new Set<PlanScheduleIssue>();
   const batchSize = 6;
@@ -134,6 +138,7 @@ export async function GET(request: NextRequest) {
     const periods = await Promise.allSettled(batch.map(async link => {
       const known = resolved.get(link.planId);
       let period = known?.period;
+      let disabled = known?.disabled ?? false;
       let title = known?.title ?? null;
       let networkId = known?.networkId ?? null;
       let networkGroupId = known?.networkGroupId ?? null;
@@ -141,10 +146,11 @@ export async function GET(request: NextRequest) {
       // A missing server configuration affects every endpoint. An access error can be endpoint-specific.
       if (lookupError instanceof BaseInfoError && lookupError.code === "CONFIGURATION") throw lookupError;
 
-      if (!period || (!title && isPlanActiveOn(period, today))) {
+      if (!period || (!title && (currentYear ? periodsOverlap(period, year) : isPlanActiveOn(period, today)))) {
         try {
           const { Data } = await baseInfoService.getPlanDetail(link.planId);
           period ??= readPlanPeriod(Data, link.planId);
+          disabled ||= isPlanDisabled(Data, link.planId);
           const identity = readPlanIdentity(Data, link.planId);
           title ??= identity.title;
           networkId ??= identity.networkId;
@@ -155,7 +161,10 @@ export async function GET(request: NextRequest) {
       }
 
       if (!period) return { status: "invalid-period" } as const;
-      if (!isPlanActiveOn(period, today)) return { status: "inactive" } as const;
+      const availability = planAvailability(period, today, disabled);
+      if (currentYear ? !periodsOverlap(period, year) : availability !== "active") {
+        return { status: "excluded" } as const;
+      }
 
       if (!title) {
         try {
@@ -171,11 +180,12 @@ export async function GET(request: NextRequest) {
       }
 
       return {
-        status: "active",
+        status: "included",
         missingName: !title,
         plan: {
           ...link,
           ...period,
+          availability,
           title: title ?? `برنامه با شناسهٔ ${link.planId.toLocaleString("fa-IR", { useGrouping: false })}`,
           networkId,
           networkGroupId,
@@ -190,7 +200,7 @@ export async function GET(request: NextRequest) {
       } else if (response.value.status === "invalid-period") {
         result.scheduleUnavailableCount++;
         scheduleIssues.add("INVALID_PERIOD");
-      } else if (response.value.status === "active") {
+      } else if (response.value.status === "included") {
         result.plans.push(response.value.plan);
         if (response.value.missingName) result.nameUnavailableCount++;
       }

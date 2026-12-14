@@ -11,7 +11,7 @@ import DashboardShell, { Breadcrumb } from "@/components/layout/dashboard-shell"
 import { apiClient, apiErrorMessage } from "@/lib/http/client";
 import { useSession } from "@/hooks/use-session";
 import type { BaseInfoListResponse } from "@/lib/base-info/browser-types";
-import type { ActiveProviderPlans } from "@/lib/plan-providers/types";
+import { planAvailabilityLabels, type ScheduledProviderPlans } from "@/lib/plan-providers/types";
 import { ProgramAssignmentFields } from "@/components/plan-providers/program-assignment-fields";
 import { PersianDatePicker } from "@/components/ui/persian-date-picker";
 import { Switch } from "@/components/ui/switch";
@@ -31,8 +31,8 @@ export default function NewForecastPage() {
   const { data: session } = useSession();
   const isProvider = session?.user.roles.includes("Providers") ?? false;
 
-  const { data: activePlans, isLoading: myPlansLoading, error: myPlansError, mutate: reloadMyPlans } = useSWR<ActiveProviderPlans>(
-    isProvider ? "/plan-providers/my/plans/enriched?activeOnly=true" : null,
+  const { data: activePlans, isLoading: myPlansLoading, error: myPlansError, mutate: reloadMyPlans } = useSWR<ScheduledProviderPlans>(
+    isProvider ? "/plan-providers/my/plans/enriched?currentYear=true" : null,
   );
   const myPlans = activePlans?.plans;
   const { data: networks } = useSWR<BaseInfoListResponse>(isProvider ? "/base-info/networks" : null);
@@ -41,7 +41,7 @@ export default function NewForecastPage() {
   const networkScope = useNetworkScope(isProvider ? undefined : session, selectedNetwork?.toString());
   const [selectedGroupId, setNetworkGroupId] = useState<number | null>(null);
   const [planId, setPlanId] = useState<number | null>(null);
-  const selectedPlan = myPlans?.find(plan => plan.planId === planId);
+  const selectedPlan = myPlans?.find(plan => plan.planId === planId && plan.availability === "active");
   const networkId = isProvider ? selectedPlan?.networkId ?? null : toPositiveInt(networkScope.networkId);
   const networkGroupId = isProvider ? selectedPlan?.networkGroupId ?? null : selectedGroupId;
   const [broadcastDate, setBroadcastDate] = useState("");
@@ -201,8 +201,8 @@ export default function NewForecastPage() {
                     {(myPlans ?? []).map(plan => {
                       const networkName = networks?.Data.find(network => Number(network.Value) === plan.networkId)?.Text;
                       return <option key={plan.planId} value={plan.planId}
-                        disabled={!plan.networkId || !plan.networkGroupId}>
-                        {plan.title} | {networkName || (plan.networkId ? `شبکه ${plan.networkId}` : "شبکه نامشخص")}
+                        disabled={plan.availability !== "active" || !plan.networkId || !plan.networkGroupId}>
+                        {plan.title}{plan.availability !== "active" ? ` — ${planAvailabilityLabels[plan.availability]}` : ""} | {networkName || (plan.networkId ? `شبکه ${plan.networkId}` : "شبکه نامشخص")}
                       </option>;
                     })}
                   </SearchableSelect>
@@ -213,7 +213,7 @@ export default function NewForecastPage() {
                     type="button" className="btn btn-outline" onClick={() => void reloadMyPlans()}>دریافت مجدد اطلاعات برنامه‌ها</button>}
                   {!myPlansLoading && !myPlansError && !activePlans?.scheduleUnavailableCount && myPlans?.length === 0 && <small className="muted">{activePlans?.assignedCount === 0
                     ? "هنوز برنامه‌ای به حساب تهیه‌کنندهٔ شما تخصیص داده نشده است."
-                    : "از برنامه‌های تخصیص‌یافته، مورد فعالی برای امروز یافت نشد."}</small>}
+                    : "از برنامه‌های تخصیص‌یافته، موردی برای سال شمسی جاری یافت نشد."}</small>}
                 </label>
                 <ProgramAssignmentFields networkId={networkId} networkGroupId={networkGroupId}
                   episodeNumber={episode?.episodeNumber} />

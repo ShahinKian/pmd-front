@@ -1,3 +1,4 @@
+import type { PlanAvailability, PlanPeriod } from "@/lib/base-info/plan-period";
 import type { BaseInfoErrorCode } from "@/lib/base-info/types";
 
 export interface PlanProviderLink {
@@ -14,9 +15,17 @@ export interface EnrichedProviderPlan extends PlanProviderLink {
 
 export type PlanScheduleIssue = BaseInfoErrorCode | "INVALID_PERIOD";
 
-export interface ActiveProviderPlans {
+export const planAvailabilityLabels: Record<PlanAvailability, string> = {
+  active: "فعال امروز",
+  upcoming: "هنوز شروع نشده",
+  expired: "پایان‌یافته",
+  disabled: "باطل یا غیرفعال در اطلاعات پایه",
+};
+
+export interface ScheduledProviderPlans {
+  today: string;
   assignedCount: number;
-  plans: (EnrichedProviderPlan & { startDate: string; endDate: string })[];
+  plans: (EnrichedProviderPlan & PlanPeriod & { availability: PlanAvailability })[];
   scheduleUnavailableCount: number;
   nameUnavailableCount: number;
   scheduleIssues: PlanScheduleIssue[];

@@ -3,7 +3,8 @@ import { authenticatedBaseInfoRoute } from "@/lib/base-info/auth-route";
 import { BaseInfoError } from "@/lib/base-info/types";
 import { positiveRouteId } from "@/lib/base-info/route";
 import { baseInfoService } from "@/lib/base-info/service";
-import { currentTehranDate, isPlanActiveOn, readPlanPeriod } from "@/lib/base-info/plan-period";
+import { currentTehranDate, isPlanDisabled, jalaliYearPeriod, periodsOverlap, planAvailability, readPlanPeriod } from "@/lib/base-info/plan-period";
+import type { PlanAvailability, PlanPeriod } from "@/lib/base-info/plan-period";
 import type { BaseInfoItem } from "@/lib/base-info/types";
 
 export async function GET(
@@ -17,26 +18,40 @@ export async function GET(
     const plans = await baseInfoService.getPlans(
       positiveRouteId(networkId, "networkId"), positiveRouteId(networkGroupId, "networkGroupId"),
     );
-    if (request.nextUrl.searchParams.get("activeOnly") !== "true") return plans;
+    const currentYear = request.nextUrl.searchParams.get("currentYear") === "true";
+    const activeOnly = request.nextUrl.searchParams.get("activeOnly") === "true";
+    if (!currentYear && !activeOnly) return plans;
 
     const today = currentTehranDate();
-    const active: BaseInfoItem[] = [];
+    const year = jalaliYearPeriod(today);
+    const matching: (BaseInfoItem & PlanPeriod & { availability: PlanAvailability })[] = [];
     let scheduleUnavailableCount = 0;
     const batchSize = 6;
     for (let offset = 0; offset < plans.Data.length; offset += batchSize) {
       const batch = plans.Data.slice(offset, offset + batchSize);
       const periods = await Promise.allSettled(batch.map(async plan => {
-        if (plan.Disabled) return undefined;
         const id = positiveRouteId(plan.Value, "planId");
-        const listed = readPlanPeriod(plan, id);
-        return listed ?? readPlanPeriod((await baseInfoService.getPlanDetail(id)).Data, id);
+        let period = readPlanPeriod(plan, id);
+        let disabled = isPlanDisabled(plan, id);
+        if (!period && (currentYear || !disabled)) {
+          const { Data } = await baseInfoService.getPlanDetail(id);
+          period = readPlanPeriod(Data, id);
+          disabled ||= isPlanDisabled(Data, id);
+        }
+        if (!period) return disabled && !currentYear ? undefined : null;
+        return { period, availability: planAvailability(period, today, disabled) };
       }));
 
       periods.forEach((result, index) => {
         if (result.status === "rejected" || result.value === null) scheduleUnavailableCount++;
-        else if (result.value && isPlanActiveOn(result.value, today)) active.push(batch[index]);
+        else if (result.value) {
+          const { period, availability } = result.value;
+          if (currentYear ? periodsOverlap(period, year) : availability === "active") {
+            matching.push({ ...batch[index], ...period, availability, Disabled: availability !== "active" });
+          }
+        }
       });
     }
-    return { ...plans, Data: active, ScheduleUnavailableCount: scheduleUnavailableCount };
+    return { ...plans, Data: matching, Today: today, ScheduleUnavailableCount: scheduleUnavailableCount };
   });
 }

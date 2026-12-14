@@ -6,7 +6,7 @@ import DashboardShell, { Breadcrumb } from "@/components/layout/dashboard-shell"
 import { apiErrorMessage } from "@/lib/http/client";
 import { useSession } from "@/hooks/use-session";
 import { displayDate } from "@/lib/certificate/format";
-import type { ActiveProviderPlans, PlanScheduleIssue } from "@/lib/plan-providers/types";
+import { planAvailabilityLabels, type ScheduledProviderPlans, type PlanScheduleIssue } from "@/lib/plan-providers/types";
 
 const scheduleIssueLabels: Record<PlanScheduleIssue, string> = {
   CONFIGURATION: "تنظیمات اتصال سرویس اطلاعات پایه کامل نیست.",
@@ -22,8 +22,8 @@ const scheduleIssueLabels: Record<PlanScheduleIssue, string> = {
 export default function MyPlansPage() {
   const { data: session } = useSession();
   const isProvider = session?.user.roles.includes("Providers") ?? false;
-  const { data, error, isLoading, isValidating, mutate } = useSWR<ActiveProviderPlans>(
-    isProvider ? "/plan-providers/my/plans/enriched?activeOnly=true" : null,
+  const { data, error, isLoading, isValidating, mutate } = useSWR<ScheduledProviderPlans>(
+    isProvider ? "/plan-providers/my/plans/enriched?currentYear=true" : null,
   );
 
   return (
@@ -32,7 +32,8 @@ export default function MyPlansPage() {
       <div className="page-head">
         <div>
           <h1 className="page-title">برنامه‌های من</h1>
-          <p className="page-description">برنامه‌های تخصیص‌یافته‌ای که امروز در بازه زمانی آن‌هاست</p>
+          <p className="page-description">برنامه‌های تخصیص‌یافته در سال شمسی جاری</p>
+          {data?.today && <p className="muted text-sm">امروز {displayDate(data.today)}</p>}
         </div>
       </div>
 
@@ -49,7 +50,7 @@ export default function MyPlansPage() {
             {data.scheduleUnavailableCount > 0 &&
               <p>بازهٔ زمانی {data.scheduleUnavailableCount.toLocaleString("fa-IR")} برنامه قابل بررسی نبود.</p>}
             {data.nameUnavailableCount > 0 &&
-              <p>نام {data.nameUnavailableCount.toLocaleString("fa-IR")} برنامهٔ فعال دریافت نشد. شناسهٔ آن‌ها در فهرست آمده است.</p>}
+              <p>نام {data.nameUnavailableCount.toLocaleString("fa-IR")} برنامه دریافت نشد. شناسهٔ آن‌ها در فهرست آمده است.</p>}
             {data.scheduleIssues?.map(issue => <p key={issue}>{scheduleIssueLabels[issue]}</p>)}
           </div>
           <button type="button" className="underline" disabled={isValidating} onClick={() => void mutate()}>
@@ -61,12 +62,13 @@ export default function MyPlansPage() {
       {data?.plans.length ? (
         <section className="card" style={{padding:0,overflow:"hidden"}}>
           <table className="w-full text-right text-sm">
-            <thead className="bg-default-50"><tr><th className="p-3">نام برنامه</th><th className="p-3">بازه برنامه</th><th className="p-3">تاریخ تخصیص</th></tr></thead>
+            <thead className="bg-default-50"><tr><th className="p-3">نام برنامه</th><th className="p-3">بازه برنامه</th><th className="p-3">وضعیت</th><th className="p-3">تاریخ تخصیص</th></tr></thead>
             <tbody className="divide-y divide-default-100">
               {data.plans.map((plan) => (
-                <tr key={plan.planId}>
+                <tr key={plan.planId} className={plan.availability === "active" ? undefined : "text-default-500"}>
                   <td className="p-3"><div className="flex items-center gap-2"><FolderKanban size={18}/><strong>{plan.title}</strong></div></td>
                   <td className="p-3">{displayDate(plan.startDate)} تا {displayDate(plan.endDate)}</td>
+                  <td className="p-3">{planAvailabilityLabels[plan.availability]}</td>
                   <td className="p-3 muted"><span className="inline-flex items-center gap-2"><CalendarClock size={14}/>{new Date(plan.assignedAt).toLocaleString("fa-IR")}</span></td>
                 </tr>
               ))}
@@ -80,7 +82,7 @@ export default function MyPlansPage() {
           <FolderKanban size={30} style={{margin:"0 auto 10px"}}/>
           <strong>{data.assignedCount === 0
             ? "هنوز برنامه‌ای به حساب تهیه‌کنندهٔ شما تخصیص داده نشده است."
-            : "از برنامه‌های تخصیص‌یافته، مورد فعالی برای امروز یافت نشد."}</strong>
+            : "از برنامه‌های تخصیص‌یافته، موردی برای سال شمسی جاری یافت نشد."}</strong>
         </div>
       ) : null}
     </DashboardShell>
