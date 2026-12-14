@@ -16,7 +16,7 @@ ${code}
   return exports;
 }
 
-const { readPlanPeriod } = load("lib/base-info/plan-period.ts", {
+const { isPlanActiveOn, readPlanPeriod } = load("lib/base-info/plan-period.ts", {
   "@/lib/number-input": load("lib/number-input.ts"),
 });
 const { readEstimateHeader } = load("lib/base-info/estimate.ts", { "./types": load("lib/base-info/types.ts") });
@@ -53,7 +53,7 @@ test("shows only plans whose broadcast period includes today and diagnoses unava
     "@/lib/auth/request": { authenticatedPmdFetch: async () => ({ response: Response.json(links) }) },
     "@/lib/auth/upstream": { readUpstreamBody: response => response.json() },
     "@/lib/base-info/types": { BaseInfoError },
-    "@/lib/base-info/plan-period": { currentTehranDate: () => "2026-03-24", readPlanPeriod },
+    "@/lib/base-info/plan-period": { currentTehranDate: () => "2026-03-24", isPlanActiveOn, readPlanPeriod },
     "@/lib/base-info/service": { baseInfoService: {
       getNetworks: async () => ({ Data: [item(10)] }),
       getNetworkGroups: async () => ({ Data: [item(20)] }),
@@ -94,7 +94,7 @@ test("uses plan detail and estimate names when the network catalog cannot load",
     "@/lib/auth/request": { authenticatedPmdFetch: async () => ({ response: Response.json(links) }) },
     "@/lib/auth/upstream": { readUpstreamBody: response => response.json() },
     "@/lib/base-info/types": { BaseInfoError },
-    "@/lib/base-info/plan-period": { currentTehranDate: () => "2026-03-24", readPlanPeriod },
+    "@/lib/base-info/plan-period": { currentTehranDate: () => "2026-03-24", isPlanActiveOn, readPlanPeriod },
     "@/lib/base-info/service": { baseInfoService: {
       getNetworks: async () => { throw new BaseInfoError("UNAUTHORIZED", "Catalog access denied."); },
       getPlanDetail: async planId => {
@@ -126,4 +126,41 @@ test("uses plan detail and estimate names when the network catalog cannot load",
   assert.equal(result.plans[1].networkGroupId, 20);
   assert.equal(result.nameUnavailableCount, 1);
   assert.deepEqual(result.scheduleIssues, ["INVALID_PERIOD"]);
+});
+
+test("network program management filters to active programs only when requested", async () => {
+  const fullList = [
+    { Value: "51", Text: "از امروز", Disabled: false, start_date: "2026-03-24", end_date: "2026-03-26" },
+    { Value: "52", Text: "تا امروز", Disabled: false },
+    { Value: "53", Text: "منقضی", Disabled: false, StartDate: "2026-03-20", EndDate: "2026-03-23" },
+    { Value: "54", Text: "بدون تاریخ", Disabled: false },
+    { Value: "55", Text: "آینده", Disabled: false, StartDate: "2026-03-25", EndDate: "2026-03-28" },
+  ];
+  const detailIds = [];
+  const { GET } = load("app/api/base-info/plans/[networkId]/route.ts", {
+    "@/lib/base-info/auth-route": { authenticatedBaseInfoRoute: async (_request, operation) => operation() },
+    "@/lib/base-info/route": { positiveRouteId: Number },
+    "@/lib/base-info/types": load("lib/base-info/types.ts"),
+    "@/lib/base-info/plan-period": { currentTehranDate: () => "2026-03-24", isPlanActiveOn, readPlanPeriod },
+    "@/lib/base-info/service": { baseInfoService: {
+      getPlans: async (networkId, groupId) => {
+        assert.equal(networkId, 10);
+        assert.equal(groupId, 20);
+        return { IsSuccess: true, Message: null, Data: fullList };
+      },
+      getPlanDetail: async planId => {
+        detailIds.push(planId);
+        return { Data: planId === 52 ? { PlanId: 52, StartDate: "2026-03-23", EndDate: "2026-03-24" } : { PlanId: planId } };
+      },
+    } },
+  });
+  const params = { params: Promise.resolve({ networkId: "10" }) };
+
+  const management = await GET({ nextUrl: new URL("https://pmd.test/plans/10?networkGroupId=20&activeOnly=true") }, params);
+  const existing = await GET({ nextUrl: new URL("https://pmd.test/plans/10?networkGroupId=20") }, params);
+
+  assert.deepEqual(management.Data.map(plan => plan.Value), ["51", "52"]);
+  assert.equal(management.ScheduleUnavailableCount, 1);
+  assert.deepEqual(detailIds, [52, 54]);
+  assert.deepEqual(existing.Data, fullList);
 });

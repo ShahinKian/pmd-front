@@ -15,6 +15,7 @@ export interface EnrichedProviderPlan extends PlanProviderLink {
 export type PlanScheduleIssue = BaseInfoErrorCode | "INVALID_PERIOD";
 
 export interface ActiveProviderPlans {
+  assignedCount: number;
   plans: (EnrichedProviderPlan & { startDate: string; endDate: string })[];
   scheduleUnavailableCount: number;
   nameUnavailableCount: number;

@@ -40,13 +40,13 @@ export default function PlanProvidersPage() {
   const [deletingProviderId, setDeletingProviderId] = useState<number | null>(null);
 
   const groupsUrl = networkId ? `/base-info/network-groups/${networkId}` : null;
-  const plansUrl = networkId && networkGroupId ? `/base-info/plans/${networkId}?networkGroupId=${networkGroupId}` : null;
+  const plansUrl = canManage && networkId && networkGroupId ? `/base-info/plans/${networkId}?networkGroupId=${networkGroupId}&activeOnly=true` : null;
   const { data: groups, isLoading: groupsLoading, error: groupsError } = useSWR<BaseInfoListResponse>(groupsUrl);
   const providersUrl = networkId ? `/base-info/providers/${networkId}` : null;
   const assignmentsUrl = planId ? `/plan-providers/plans/${planId}/providers` : null;
 
-  const { data: plans, isLoading: plansLoading, error: plansError } =
-    useSWR<BaseInfoListResponse>(plansUrl);
+  const { data: plans, isLoading: plansLoading, isValidating: plansValidating, error: plansError, mutate: reloadPlans } =
+    useSWR<BaseInfoListResponse & { ScheduleUnavailableCount: number }>(plansUrl);
   const { data: providers, isLoading: providersLoading, error: providersError } =
     useSWR<BaseInfoListResponse>(providersUrl);
   const {
@@ -67,6 +67,8 @@ export default function PlanProvidersPage() {
         .filter((item): item is { id: number; label: string; disabled: boolean } => item.id !== null),
     [plans],
   );
+
+  const selectedPlanIsActive = planOptions.some(plan => plan.id === planId && !plan.disabled);
 
   const providerOptions = useMemo(
     () =>
@@ -119,7 +121,7 @@ export default function PlanProvidersPage() {
   }
 
   async function addProviders() {
-    if (!planId || selectedProviderIds.length === 0) {
+    if (!planId || !selectedPlanIsActive || selectedProviderIds.length === 0) {
       showToast({ type: "error", message: "حداقل یک تهیه‌کننده برای برنامه انتخاب کنید." });
       return;
     }
@@ -213,7 +215,7 @@ export default function PlanProvidersPage() {
           {networkGroupId ? (
             <section className="card" style={{padding:0,overflow:"hidden",marginBottom:18}}>
               <div style={{padding:18,borderBottom:"1px solid var(--border)"}}>
-                <strong>فهرست برنامه‌های شبکه</strong>
+                <strong>فهرست برنامه‌های فعال امروز</strong>
                 <div className="muted" style={{fontSize:12,marginTop:4}}>برای مدیریت تهیه‌کننده، روی «تهیه‌کننده برنامه» کلیک کنید.</div>
               </div>
               <div className="overflow-x-auto">
@@ -239,11 +241,16 @@ export default function PlanProvidersPage() {
                 </table>
               </div>
               {plansLoading?<div className="p-5 muted">در حال دریافت برنامه‌ها...</div>:null}
-              {!plansLoading&&planOptions.length===0?<div className="p-6 text-center muted">برنامه‌ای برای این گروه دریافت نشد.</div>:null}
+              {plans?.ScheduleUnavailableCount ? <div className="p-5 text-sm" role="alert">
+                بازهٔ زمانی {plans.ScheduleUnavailableCount.toLocaleString("fa-IR")} برنامه قابل بررسی نبود.{" "}
+                <button className="underline" type="button" disabled={plansValidating} onClick={() => void reloadPlans()}>تلاش مجدد</button>
+              </div> : null}
+              {plans && !plansLoading && !plansError && !plans.ScheduleUnavailableCount && planOptions.length === 0 ?
+                <div className="p-6 text-center muted">برنامهٔ فعالی برای امروز در این گروه یافت نشد.</div> : null}
             </section>
           ) : null}
 
-          {planId ? (
+          {selectedPlanIsActive ? (
             <div className="grid grid-2">
               <section className="card">
                 <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>

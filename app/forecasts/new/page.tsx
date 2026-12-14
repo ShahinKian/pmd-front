@@ -207,11 +207,13 @@ export default function NewForecastPage() {
                     })}
                   </SearchableSelect>
                   {activePlans?.scheduleUnavailableCount ? <small role="alert" className="text-destructive">بازه زمانی برخی برنامه‌ها دریافت نشده است.</small> : null}
-                  {myPlansError && <small role="alert" className="text-destructive">دریافت برنامه‌های شما ناموفق بود.</small>}
+                  {myPlansError && <small role="alert" className="text-destructive">{apiErrorMessage(myPlansError, "دریافت برنامه‌های شما ناموفق بود.")}</small>}
                   {myPlans?.some(plan => !plan.networkId || !plan.networkGroupId) && <small className="text-destructive">اطلاعات شبکه یا گروه برخی برنامه‌ها دریافت نشده است.</small>}
                   {(myPlansError || activePlans?.scheduleUnavailableCount || myPlans?.some(plan => !plan.networkId || !plan.networkGroupId)) && <button
                     type="button" className="btn btn-outline" onClick={() => void reloadMyPlans()}>دریافت مجدد اطلاعات برنامه‌ها</button>}
-                  {!myPlansLoading && !myPlansError && myPlans?.length === 0 && <small className="muted">برنامه‌ای با بازه زمانی معتبر برای امروز یافت نشد.</small>}
+                  {!myPlansLoading && !myPlansError && !activePlans?.scheduleUnavailableCount && myPlans?.length === 0 && <small className="muted">{activePlans?.assignedCount === 0
+                    ? "هنوز برنامه‌ای به حساب تهیه‌کنندهٔ شما تخصیص داده نشده است."
+                    : "از برنامه‌های تخصیص‌یافته، مورد فعالی برای امروز یافت نشد."}</small>}
                 </label>
                 <ProgramAssignmentFields networkId={networkId} networkGroupId={networkGroupId}
                   episodeNumber={episode?.episodeNumber} />

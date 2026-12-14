@@ -4,7 +4,7 @@ import { authenticatedPmdFetch } from "@/lib/auth/request";
 import { readUpstreamBody } from "@/lib/auth/upstream";
 import { baseInfoService } from "@/lib/base-info/service";
 import { BaseInfoError, type BaseInfoItem } from "@/lib/base-info/types";
-import { currentTehranDate, readPlanPeriod } from "@/lib/base-info/plan-period";
+import { currentTehranDate, isPlanActiveOn, readPlanPeriod } from "@/lib/base-info/plan-period";
 import type { ActiveProviderPlans, PlanProviderLink, PlanScheduleIssue } from "@/lib/plan-providers/types";
 
 type ResolvedPlan = {
@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
 
   const today = currentTehranDate();
   const result: ActiveProviderPlans = {
-    plans: [], scheduleUnavailableCount: 0, scheduleIssues: [], nameUnavailableCount: 0,
+    assignedCount: links.length, plans: [], scheduleUnavailableCount: 0, scheduleIssues: [], nameUnavailableCount: 0,
   };
   const scheduleIssues = new Set<PlanScheduleIssue>();
   const batchSize = 6;
@@ -141,7 +141,7 @@ export async function GET(request: NextRequest) {
       // A missing server configuration affects every endpoint. An access error can be endpoint-specific.
       if (lookupError instanceof BaseInfoError && lookupError.code === "CONFIGURATION") throw lookupError;
 
-      if (!period || (!title && period.startDate <= today && today <= period.endDate)) {
+      if (!period || (!title && isPlanActiveOn(period, today))) {
         try {
           const { Data } = await baseInfoService.getPlanDetail(link.planId);
           period ??= readPlanPeriod(Data, link.planId);
@@ -155,7 +155,7 @@ export async function GET(request: NextRequest) {
       }
 
       if (!period) return { status: "invalid-period" } as const;
-      if (period.startDate > today || today > period.endDate) return { status: "inactive" } as const;
+      if (!isPlanActiveOn(period, today)) return { status: "inactive" } as const;
 
       if (!title) {
         try {

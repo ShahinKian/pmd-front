@@ -22,9 +22,15 @@ function calendarDate(value: unknown): string | null {
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== key ? null : key;
 }
 
-export function readPlanPeriod(data: unknown, planId: number) {
+export type PlanPeriod = { startDate: string; endDate: string };
+
+export function isPlanActiveOn(period: PlanPeriod, date: string): boolean {
+  return period.startDate <= date && date <= period.endDate;
+}
+
+export function readPlanPeriod(data: unknown, planId: number): PlanPeriod | null {
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
-  const fields = Object.fromEntries(Object.entries(data).map(([key, value]) => [key.toLowerCase(), value]));
+  const fields = Object.fromEntries(Object.entries(data).map(([key, value]) => [key.replace(/[_-]/g, "").toLowerCase(), value]));
   if (fields.planid != null && Number(fields.planid) !== planId) return null;
 
   for (const [start, end] of [

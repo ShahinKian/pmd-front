@@ -3,6 +3,7 @@
 import useSWR from "swr";
 import { CalendarClock, FolderKanban } from "lucide-react";
 import DashboardShell, { Breadcrumb } from "@/components/layout/dashboard-shell";
+import { apiErrorMessage } from "@/lib/http/client";
 import { useSession } from "@/hooks/use-session";
 import { displayDate } from "@/lib/certificate/format";
 import type { ActiveProviderPlans, PlanScheduleIssue } from "@/lib/plan-providers/types";
@@ -40,7 +41,7 @@ export default function MyPlansPage() {
       ) : null}
 
       {isLoading ? <div className="card">در حال دریافت برنامه‌ها...</div> : null}
-      {error ? <div className="alert alert-error">دریافت برنامه‌های تهیه‌کننده انجام نشد.</div> : null}
+      {error ? <div className="alert alert-error">{apiErrorMessage(error, "دریافت برنامه‌های تهیه‌کننده انجام نشد.")}</div> : null}
 
       {data && (data.scheduleUnavailableCount > 0 || data.nameUnavailableCount > 0) ? (
         <div className="alert alert-error mb-4" role="alert">
@@ -77,7 +78,9 @@ export default function MyPlansPage() {
       {data?.plans.length === 0 && data.scheduleUnavailableCount === 0 ? (
         <div className="card" style={{textAlign:"center",padding:36}}>
           <FolderKanban size={30} style={{margin:"0 auto 10px"}}/>
-          <strong>برنامه‌ای با بازه زمانی معتبر برای امروز یافت نشد.</strong>
+          <strong>{data.assignedCount === 0
+            ? "هنوز برنامه‌ای به حساب تهیه‌کنندهٔ شما تخصیص داده نشده است."
+            : "از برنامه‌های تخصیص‌یافته، مورد فعالی برای امروز یافت نشد."}</strong>
         </div>
       ) : null}
     </DashboardShell>
