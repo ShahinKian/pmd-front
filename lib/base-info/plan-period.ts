@@ -28,7 +28,11 @@ export function isPlanActiveOn(period: PlanPeriod, date: string): boolean {
   return period.startDate <= date && date <= period.endDate;
 }
 
-export type PlanAvailability = "active" | "upcoming" | "expired" | "disabled";
+export type PlanAvailability = "active" | "upcoming" | "expired" | "disabled" | "unverified";
+
+export type PlanSchedule =
+  | (PlanPeriod & { availability: Exclude<PlanAvailability, "unverified"> })
+  | { startDate: null; endDate: null; availability: "unverified" | "disabled" };
 
 export function jalaliYearPeriod(today: string): PlanPeriod {
   const date = new DateObject({ calendar: gregorian, date: today, format: "YYYY-MM-DD" }).convert(persian);
@@ -43,7 +47,7 @@ export function periodsOverlap(first: PlanPeriod, second: PlanPeriod): boolean {
   return first.startDate <= second.endDate && second.startDate <= first.endDate;
 }
 
-export function planAvailability(period: PlanPeriod, today: string, disabled: boolean): PlanAvailability {
+export function planAvailability(period: PlanPeriod, today: string, disabled: boolean): Exclude<PlanAvailability, "unverified"> {
   if (disabled) return "disabled";
   if (period.startDate > today) return "upcoming";
   if (period.endDate < today) return "expired";

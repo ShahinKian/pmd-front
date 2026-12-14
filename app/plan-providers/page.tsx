@@ -12,7 +12,7 @@ import { apiClient, apiErrorMessage } from "@/lib/http/client";
 import { showToast } from "@/lib/ui/toast";
 import type { BaseInfoListResponse } from "@/lib/base-info/browser-types";
 import { planAvailabilityLabels, type PlanProviderLink } from "@/lib/plan-providers/types";
-import type { PlanAvailability, PlanPeriod } from "@/lib/base-info/plan-period";
+import type { PlanSchedule } from "@/lib/base-info/plan-period";
 import { displayDate } from "@/lib/certificate/format";
 import { Switch } from "@/components/ui/switch";
 
@@ -48,7 +48,7 @@ export default function PlanProvidersPage() {
 
   const { data: plans, isLoading: plansLoading, isValidating: plansValidating, error: plansError, mutate: reloadPlans } =
     useSWR<Omit<BaseInfoListResponse, "Data"> & {
-      Data: (BaseInfoListResponse["Data"][number] & PlanPeriod & { availability: PlanAvailability })[];
+      Data: (BaseInfoListResponse["Data"][number] & PlanSchedule)[];
       Today: string;
       ScheduleUnavailableCount: number;
     }>(plansUrl);
@@ -224,7 +224,7 @@ export default function PlanProvidersPage() {
                     {planOptions.map(plan => (
                       <tr key={plan.id} className={planId===plan.id?"bg-green-50/60":""}>
                         <td className="p-3 font-semibold">{plan.Text}</td>
-                        <td className="p-3">{displayDate(plan.startDate)} تا {displayDate(plan.endDate)}</td>
+                        <td className="p-3">{plan.startDate && plan.endDate ? `${displayDate(plan.startDate)} تا ${displayDate(plan.endDate)}` : "نامشخص"}</td>
                         <td className="p-3">{planAvailabilityLabels[plan.availability]}</td>
                         <td className="p-3">
                           <button
@@ -243,7 +243,7 @@ export default function PlanProvidersPage() {
               </div>
               {plansLoading?<div className="p-5 muted">در حال دریافت برنامه‌ها...</div>:null}
               {plans?.ScheduleUnavailableCount ? <div className="p-5 text-sm" role="alert">
-                بازهٔ زمانی {plans.ScheduleUnavailableCount.toLocaleString("fa-IR")} برنامه قابل بررسی نبود.{" "}
+                بازهٔ زمانی {plans.ScheduleUnavailableCount.toLocaleString("fa-IR")} برنامه نامشخص است. گزینهٔ تخصیص برای این موارد غیرفعال است.{" "}
                 <button className="underline" type="button" disabled={plansValidating} onClick={() => void reloadPlans()}>تلاش مجدد</button>
               </div> : null}
               {plans && !plansLoading && !plansError && !plans.ScheduleUnavailableCount && planOptions.length === 0 ?

@@ -48,7 +48,7 @@ export default function MyPlansPage() {
         <div className="alert alert-error mb-4" role="alert">
           <div>
             {data.scheduleUnavailableCount > 0 &&
-              <p>بازهٔ زمانی {data.scheduleUnavailableCount.toLocaleString("fa-IR")} برنامه قابل بررسی نبود.</p>}
+              <p>بازهٔ زمانی {data.scheduleUnavailableCount.toLocaleString("fa-IR")} برنامه نامشخص است. این برنامه‌ها در فهرست غیرفعال‌اند.</p>}
             {data.nameUnavailableCount > 0 &&
               <p>نام {data.nameUnavailableCount.toLocaleString("fa-IR")} برنامه دریافت نشد. شناسهٔ آن‌ها در فهرست آمده است.</p>}
             {data.scheduleIssues?.map(issue => <p key={issue}>{scheduleIssueLabels[issue]}</p>)}
@@ -67,7 +67,7 @@ export default function MyPlansPage() {
               {data.plans.map((plan) => (
                 <tr key={plan.planId} className={plan.availability === "active" ? undefined : "text-default-500"}>
                   <td className="p-3"><div className="flex items-center gap-2"><FolderKanban size={18}/><strong>{plan.title}</strong></div></td>
-                  <td className="p-3">{displayDate(plan.startDate)} تا {displayDate(plan.endDate)}</td>
+                  <td className="p-3">{plan.startDate && plan.endDate ? `${displayDate(plan.startDate)} تا ${displayDate(plan.endDate)}` : "نامشخص"}</td>
                   <td className="p-3">{planAvailabilityLabels[plan.availability]}</td>
                   <td className="p-3 muted"><span className="inline-flex items-center gap-2"><CalendarClock size={14}/>{new Date(plan.assignedAt).toLocaleString("fa-IR")}</span></td>
                 </tr>

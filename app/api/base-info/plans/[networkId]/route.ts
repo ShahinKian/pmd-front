@@ -4,7 +4,7 @@ import { BaseInfoError } from "@/lib/base-info/types";
 import { positiveRouteId } from "@/lib/base-info/route";
 import { baseInfoService } from "@/lib/base-info/service";
 import { currentTehranDate, isPlanDisabled, jalaliYearPeriod, periodsOverlap, planAvailability, readPlanPeriod } from "@/lib/base-info/plan-period";
-import type { PlanAvailability, PlanPeriod } from "@/lib/base-info/plan-period";
+import type { PlanSchedule } from "@/lib/base-info/plan-period";
 import type { BaseInfoItem } from "@/lib/base-info/types";
 
 export async function GET(
@@ -24,7 +24,7 @@ export async function GET(
 
     const today = currentTehranDate();
     const year = jalaliYearPeriod(today);
-    const matching: (BaseInfoItem & PlanPeriod & { availability: PlanAvailability })[] = [];
+    const matching: (BaseInfoItem & PlanSchedule)[] = [];
     let scheduleUnavailableCount = 0;
     const batchSize = 6;
     for (let offset = 0; offset < plans.Data.length; offset += batchSize) {
@@ -43,11 +43,22 @@ export async function GET(
       }));
 
       periods.forEach((result, index) => {
-        if (result.status === "rejected" || result.value === null) scheduleUnavailableCount++;
-        else if (result.value) {
+        const plan = batch[index];
+        if (result.status === "rejected" || result.value === null) {
+          scheduleUnavailableCount++;
+          if (currentYear) {
+            matching.push({
+              ...plan,
+              startDate: null,
+              endDate: null,
+              availability: isPlanDisabled(plan, Number(plan.Value)) ? "disabled" : "unverified",
+              Disabled: true,
+            });
+          }
+        } else if (result.value) {
           const { period, availability } = result.value;
           if (currentYear ? periodsOverlap(period, year) : availability === "active") {
-            matching.push({ ...batch[index], ...period, availability, Disabled: availability !== "active" });
+            matching.push({ ...plan, ...period, availability, Disabled: availability !== "active" });
           }
         }
       });

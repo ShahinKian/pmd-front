@@ -160,7 +160,7 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      if (!period) return { status: "invalid-period" } as const;
+      if (!period) return { status: "invalid-period", title, networkId, networkGroupId, disabled } as const;
       const availability = planAvailability(period, today, disabled);
       if (currentYear ? !periodsOverlap(period, year) : availability !== "active") {
         return { status: "excluded" } as const;
@@ -192,17 +192,33 @@ export async function GET(request: NextRequest) {
         },
       } as const;
     }));
-    for (const response of periods) {
-      if (response.status === "rejected") {
-        const error: unknown = response.reason;
-        result.scheduleUnavailableCount++;
-        scheduleIssues.add(error instanceof BaseInfoError ? error.code : "UPSTREAM");
-      } else if (response.value.status === "invalid-period") {
-        result.scheduleUnavailableCount++;
-        scheduleIssues.add("INVALID_PERIOD");
-      } else if (response.value.status === "included") {
+    for (const [index, response] of periods.entries()) {
+      if (response.status === "fulfilled" && response.value.status === "included") {
         result.plans.push(response.value.plan);
         if (response.value.missingName) result.nameUnavailableCount++;
+        continue;
+      }
+
+      if (response.status === "fulfilled" && response.value.status === "excluded") continue;
+
+      result.scheduleUnavailableCount++;
+      const failure = response.status === "rejected" ? response.reason : null;
+      scheduleIssues.add(failure instanceof BaseInfoError ? failure.code :
+        response.status === "rejected" ? "UPSTREAM" : "INVALID_PERIOD");
+      if (currentYear) {
+        const link = batch[index];
+        const identity = response.status === "fulfilled" ? response.value : resolved.get(link.planId);
+        const title = identity?.title;
+        result.plans.push({
+          ...link,
+          title: title ?? `برنامه با شناسهٔ ${link.planId.toLocaleString("fa-IR", { useGrouping: false })}`,
+          networkId: identity?.networkId ?? null,
+          networkGroupId: identity?.networkGroupId ?? null,
+          startDate: null,
+          endDate: null,
+          availability: identity?.disabled ? "disabled" : "unverified",
+        });
+        if (!title) result.nameUnavailableCount++;
       }
     }
   }

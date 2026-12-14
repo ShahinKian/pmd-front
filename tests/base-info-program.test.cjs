@@ -85,7 +85,7 @@ test("shows only plans whose broadcast period includes today and diagnoses unava
 
   const annual = await GET({ nextUrl: new URL("https://pmd.test/my/plans?currentYear=true") });
   assert.deepEqual((await annual.json()).plans.map(plan => [plan.planId, plan.availability]), [
-    [31, "active"], [35, "active"], [36, "upcoming"], [37, "disabled"],
+    [31, "active"], [33, "unverified"], [34, "unverified"], [35, "active"], [36, "upcoming"], [37, "disabled"],
   ]);
 });
 
@@ -172,8 +172,12 @@ test("network program management marks annual plans unavailable while preserving
   assert.deepEqual(management.Data.map(plan => plan.Value), ["51", "52"]);
   assert.equal(management.ScheduleUnavailableCount, 1);
   assert.deepEqual(annual.Data.map(row => [row.Value, row.availability, row.Disabled]), [
-    ["51", "active", false], ["52", "active", false], ["53", "expired", true], ["55", "upcoming", true], ["56", "disabled", true],
+    ["51", "active", false], ["52", "active", false], ["53", "expired", true], ["54", "unverified", true],
+    ["55", "upcoming", true], ["56", "disabled", true],
   ]);
+  assert.deepEqual(annual.Data.find(row => row.Value === "54"), {
+    ...fullList[3], Disabled: true, availability: "unverified", startDate: null, endDate: null,
+  });
   assert.equal(annual.Today, "2026-03-24");
   assert.deepEqual(detailIds, [52, 54, 52, 54]);
   assert.deepEqual(existing.Data, fullList);
