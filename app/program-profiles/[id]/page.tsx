@@ -32,7 +32,7 @@ export default function ProfileDetailsPage(){
   const {id}=useParams<{id:string}>();
   const {data:session}=useSession();
   const {data,error,isLoading,mutate}=useSWR<ProgramProfileResponse>("/program-profiles/"+id);
-  const {data:permittedActions,mutate:refreshActions}=useSWR<Array<{key:string;label:string;transitionId:string}>>(data?"/program-profiles/"+id+"/actions":null);
+  const {data:permittedActions,error:actionsError,mutate:refreshActions}=useSWR<Array<{key:string;label:string;transitionId:string}>>(data?"/program-profiles/"+id+"/actions":null);
   const {data:plans}=useSWR<{Data?:{Value:string;Text:string}[]}>(data?"/base-info/plans/"+data.networkId+"?networkGroupId="+data.networkGroupId:null);
   const programName=plans?.Data?.find(p=>Number(p.Value)===data?.planId)?.Text;
   const {data:expertDirectory}=useSWR<{id:string;firstName:string;lastName:string}[]>(data?"/experts?networkId="+data.networkId+"&pageNumber=1&pageSize=100":null);
@@ -46,27 +46,25 @@ export default function ProfileDetailsPage(){
   const [message,setMessage]=useState<{type:"error"|"success";text:string}|null>(null);
 
   const activeStageRole=data?roleForStage(data):null;
-  const canAct=Boolean(data&&activeStageRole&&(session?.isSystemAdmin||session?.user.roles.includes(activeStageRole)));
   const returnActions=(permittedActions??[]).filter(x=>/return|reject|بازگشت|ارجاع.*اصلاح/i.test(x.key+" "+x.label));
   const canReturn=Boolean(returnActions.length);
   const hasComment=comments?.some(row=>row.supervisorUserId===session?.user.id) ?? false;
   const canComment=Boolean(comments&&!hasComment&&data?.status===PROFILE_STATUS.PendingSupervisor&&activeStageRole&&(session?.isSystemAdmin||session?.user.roles.includes(activeStageRole)));
-  const canSubmit=Boolean(data&&(data.status===PROFILE_STATUS.Draft||data.status===PROFILE_STATUS.ReturnedForEdit));
+  const canSubmit=Boolean(data&&permittedActions?.some(action=>action.key==="submit")&&
+    (data.status===PROFILE_STATUS.Draft||data.status===PROFILE_STATUS.ReturnedForEdit));
 
-  async function action(name:"submit"|"approve"|"return"){
-    let payload:unknown=undefined;
+  async function submitProfile(){
+    const name="submit";
     setBusy(name);setMessage(null);
     try{
-      await apiClient.post("/program-profiles/"+id+"/"+name,payload,{
-        headers: activeStageRole ? {"X-Active-Role": session?.isSystemAdmin ? "Admin" : activeStageRole} : undefined
-      });
+      await apiClient.post("/program-profiles/"+id+"/submit");
       await mutate();await refreshActions();
-      setMessage({type:"success",text:name==="submit"?"شناسنامه به گردش‌کار ارسال شد.":"عملیات با موفقیت انجام شد."});
+      setMessage({type:"success",text:"شناسنامه به گردش‌کار ارسال شد."});
     }catch(e){setMessage({type:"error",text:apiErrorMessage(e,"عملیات انجام نشد.")});}
     finally{setBusy("");}
   }
 
-  async function executeCustomAction(actionKey:string,label:string,reason=""){
+  async function executeCustomAction(actionKey:string,reason=""){
     if(!/^[a-z0-9-]{1,100}$/.test(actionKey))return;
     setBusy(actionKey);setMessage(null);
     try{
@@ -80,7 +78,7 @@ export default function ProfileDetailsPage(){
 
   async function submitReturn(){
     if(!returnAction||!returnReason.trim()){setMessage({type:"error",text:"علت بازگشت الزامی است."});return;}
-    await executeCustomAction(returnAction.key,returnAction.label,returnReason.trim());
+    await executeCustomAction(returnAction.key,returnReason.trim());
   }
 
   async function saveComment(){
@@ -110,18 +108,22 @@ export default function ProfileDetailsPage(){
         </section>
         <section className="grid gap-3">
           <WorkflowStatusPanel
-            workflowName="گردش‌کار شناسنامه برنامه"
+            workflowName={data.workflowName??"گردش‌کار شناسنامه برنامه"}
             currentStage={profileStatusLabel(data.status,data.statusDisplayName)}
-            responsibleRole={canSubmit ? "تهیه‌کننده" : (activeStageRole ? stageRoleLabels[activeStageRole] : null)}
+            responsibleRole={canSubmit ? "تهیه‌کننده" : (!data.workflowStageName&&activeStageRole ? stageRoleLabels[activeStageRole] : null)}
             completed={data.status===PROFILE_STATUS.Approved}
             hint={canSubmit ? "شناسنامه هنوز برای گردش‌کار ارسال نشده است." : "وضعیت جاری شناسنامه و مسئول اقدام بعدی"}
           />
+          {actionsError?<div className="alert alert-error" role="alert">
+            {apiErrorMessage(actionsError,"دریافت اقدامات گردش‌کار انجام نشد.")}
+            <button type="button" className="ms-2 underline" onClick={()=>void refreshActions()}>تلاش مجدد</button>
+          </div>:null}
           <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-card p-4">
-            {canSubmit?<button className="btn btn-primary" onClick={()=>action("submit")} disabled={Boolean(busy)}>{busy==="submit"?<Loader2 size={16}/>:<Send size={16}/>}ارسال به گردش‌کار</button>:null}
-            {canAct&&permittedActions?.some(x=>x.key==="approve")?<button className="btn btn-primary" onClick={()=>action("approve")} disabled={Boolean(busy)}>{busy==="approve"?<Loader2 size={16}/>:<CheckCircle2 size={16}/>}تایید مرحله</button>:null}
+            {canSubmit?<button className="btn btn-primary" onClick={()=>void submitProfile()} disabled={Boolean(busy)}>{busy==="submit"?<Loader2 size={16}/>:<Send size={16}/>}ارسال به گردش‌کار</button>:null}
+            {permittedActions?.some(x=>x.key==="approve")?<button className="btn btn-primary" onClick={()=>void executeCustomAction("approve")} disabled={Boolean(busy)}>{busy==="approve"?<Loader2 size={16}/>:<CheckCircle2 size={16}/>}تأیید مرحله</button>:null}
             {canReturn?returnActions.map(x=><button key={x.transitionId} className="btn border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100" onClick={()=>setReturnAction({key:x.key,label:x.label})} disabled={Boolean(busy)}><Undo2 size={16}/>{x.label}</button>):null}
-            {(permittedActions??[]).filter(x=>!["submit","approve"].includes(x.key)&&!returnActions.some(r=>r.transitionId===x.transitionId)).map(x=>
-              <button key={x.transitionId} className="btn btn-outline" onClick={()=>executeCustomAction(x.key,x.label)} disabled={Boolean(busy)}>{x.label}</button>
+            {(permittedActions??[]).filter(x=>x.key!=="approve"&&(!canSubmit||x.key!=="submit")&&!returnActions.some(r=>r.transitionId===x.transitionId)).map(x=>
+              <button key={x.transitionId} className="btn btn-outline" onClick={()=>executeCustomAction(x.key)} disabled={Boolean(busy)}>{x.label}</button>
             )}
           </div>
         </section>

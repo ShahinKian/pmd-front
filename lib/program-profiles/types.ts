@@ -49,6 +49,8 @@ export interface ProgramProfileResponse {
   programTypeName: string;
   status: number;
   statusDisplayName: string;
+  workflowName?: string | null;
+  workflowStageName?: string | null;
   lastReturnReason?: string | null;
   crewMembers: ProfileCrewMember[];
   items: ProfileItem[];
@@ -76,6 +78,7 @@ export const PROFILE_STATUS = {
   PendingPlanningManager: 40,
   Approved: 50,
   ReturnedForEdit: 60,
+  PendingWorkflowReview: 70,
 } as const;
 
 export function profileStatusLabel(status: number, displayName?: string): string {
@@ -89,6 +92,7 @@ export function profileStatusLabel(status: number, displayName?: string): string
     case 40: return "منتظر تایید مدیر طرح و برنامه‌ریزی";
     case 50: return "تایید نهایی";
     case 60: return "برگشت برای اصلاح";
+    case 70: return "در انتظار اقدام در گردش‌کار";
     default: return `وضعیت ${status}`;
   }
 }

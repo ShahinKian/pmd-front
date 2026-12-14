@@ -48,7 +48,9 @@ export default function ProfilesPage(){
   const [fromDate,setFromDate]=useState("");
   const [toDate,setToDate]=useState("");
   const [selectedNetwork,setNetworkId]=useState("");
-  const { networkId, loading: networkLoading } = useNetworkScope(session, selectedNetwork);
+  const { networkId: defaultNetworkId, loading: networkLoading } = useNetworkScope(session, selectedNetwork);
+  const hasMultipleAssignedNetworks = !session?.isSystemAdmin && (session?.user.networkIds.length ?? 0) > 1;
+  const networkId = hasMultipleAssignedNetworks ? selectedNetwork : defaultNetworkId;
   const [networkGroupId,setNetworkGroupId]=useState("");
   const [planId,setPlanId]=useState("");
   const [page,setPage]=useState(1);
@@ -137,7 +139,7 @@ export default function ProfilesPage(){
             <PersianDatePicker value={toDate} onChange={value=>{setToDate(value);setPage(1);}}/>
           </div>
 
-          <NetworkSelect session={session} value={networkId} loading={networkLoading} allLabel="همه شبکه‌های مجاز"
+          <NetworkSelect session={session} value={networkId} loading={networkLoading} allowAssignedNetworkSelection allLabel="همه شبکه‌های مجاز"
             onChange={value=>{setNetworkId(value);setNetworkGroupId("");setPlanId("");setPage(1);}} />
 
           <label className="field">

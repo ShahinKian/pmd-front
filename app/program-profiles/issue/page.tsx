@@ -11,7 +11,7 @@ import {FormEvent,useEffect,useMemo,useRef,useState} from "react";
 import {useRouter,useSearchParams} from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
-import {RefreshCcw,Loader2,Save,Trash2,Clock3,Users,Layers3,Plus,PenLine,Check, X, UserRound,ChevronDown,ChevronUp} from "lucide-react";
+import {RefreshCcw,Loader2,Save,Trash2,Clock3,Users,Layers3,Plus,PenLine,Check, X,ChevronDown,ChevronUp} from "lucide-react";
 import DashboardShell,{Breadcrumb} from "@/components/layout/dashboard-shell";
 import {apiClient,apiErrorMessage} from "@/lib/http/client";
 import type {ForecastResponse, PaginationMeta} from "@/lib/forecasts/types";
@@ -57,35 +57,36 @@ function ForecastOption({forecast,showNetwork=false}:{forecast:ForecastResponse;
 type PersonnelResponse={IsSuccess:boolean;Data:{Value:string;Text:string;Disabled:boolean}[];Message:string|null};
 function PersonnelPicker({networkId,jobId,value,onChange}:{networkId:number;jobId:number;value:number;onChange:(id:number,name:string)=>void}){
   const {data,error,isLoading,mutate}=useSWR<PersonnelResponse>(jobId>0&&networkId>0?`/base-info/program-makers?jobId=${jobId}&networkId=${networkId}`:null);
-  const options=data?.IsSuccess?data.Data:[];
-  return <div><SearchableSelect className="select" value={value||""} disabled={!jobId||isLoading} onChange={e=>{
+  const options=(data?.IsSuccess?data.Data??[]:[]).filter(row=>Number.isSafeInteger(Number(row.Value))&&Number(row.Value)>0&&row.Text.trim());
+  const noPersonnel=data?.IsSuccess&&!options.some(row=>!row.Disabled);
+  return <div><SearchableSelect className="select" aria-label="عامل برنامه" value={value||""} disabled={!jobId||!networkId||isLoading} onChange={e=>{
     const id=Number(e.target.value);const selected=options.find(x=>Number(x.Value)===id);
     onChange(id,selected?.Text??"");
   }}>
-    <option value="">{isLoading?"در حال دریافت...":"انتخاب عامل"}</option>
+    <option value="">{isLoading?"در حال دریافت…":!jobId?"ابتدا سمت عامل را انتخاب کنید":"انتخاب عامل"}</option>
     {value>0&&!options.some(x=>Number(x.Value)===value)?<option value={value}>عامل فعلی (شناسه {value})</option>:null}
     {options.map(x=><option key={x.Value} value={x.Value} disabled={x.Disabled}>{x.Text}</option>)}
-  </SearchableSelect>{error||data&&!data.IsSuccess?<div><small className="text-destructive">دریافت فهرست پرسنل ناموفق بود.</small><button type="button" className="btn btn-outline" onClick={()=>void mutate()}>تلاش مجدد</button></div>:null}</div>;
+  </SearchableSelect>{noPersonnel?<p className="mt-1 text-xs text-default-600" role="status">برای این سمت در شبکهٔ برنامه، عامل قابل انتخابی پیدا نشد.</p>:null}{error||data&&!data.IsSuccess?<div><small className="text-destructive">دریافت فهرست پرسنل ناموفق بود.</small><button type="button" className="btn btn-outline" onClick={()=>void mutate()}>تلاش مجدد</button></div>:null}</div>;
 }
 function CrewActivityEditor({person,onChange}:{person:EditableCrew;onChange:(patch:Partial<EditableCrew>)=>void}){
   const {data:jobs,error:jobsError,mutate:retryJobs}=useSWR<PersonnelResponse>("/base-info/business-types");
   const {data:activities,error:activitiesError,mutate:retryActivities}=useSWR<PersonnelResponse>(person.jobId>0?`/base-info/activity-types/${person.jobId}`:null);
   return <div className="space-y-2 min-w-48">
     <SearchableSelect className="select" aria-label="سمت عامل" value={person.jobId||""} onChange={event=>{
-      const job=jobs?.Data.find(row=>row.Value===event.target.value);
+      const job=jobs?.Data?.find(row=>String(row.Value)===event.target.value);
       onChange({jobId:Number(event.target.value),jobName:job?.Text??"",activityTypeId:0,activityTypeName:"",personnelId:0,personnelName:""});
     }}><option value="">انتخاب سمت</option>
-      {person.jobId>0&&!jobs?.Data.some(row=>Number(row.Value)===person.jobId)?<option value={person.jobId}>{person.jobName||"سمت فعلی"}</option>:null}
+      {person.jobId>0&&!jobs?.Data?.some(row=>Number(row.Value)===person.jobId)?<option value={person.jobId}>{person.jobName||"سمت فعلی"}</option>:null}
       {(jobs?.Data??[]).filter(row=>!isSoundOperator(row.Text)).map(row=><option key={row.Value} value={row.Value} disabled={row.Disabled}>{row.Text}</option>)}
     </SearchableSelect>
     <SearchableSelect className="select" aria-label="فعالیت عامل" value={person.activityTypeId||""} disabled={!person.jobId} onChange={event=>{
-      const activity=activities?.Data.find(row=>row.Value===event.target.value);
+      const activity=activities?.Data?.find(row=>String(row.Value)===event.target.value);
       onChange({activityTypeId:Number(event.target.value),activityTypeName:activity?.Text??""});
     }}><option value="">انتخاب فعالیت</option>
-      {person.activityTypeId>0&&!activities?.Data.some(row=>Number(row.Value)===person.activityTypeId)?<option value={person.activityTypeId}>{person.activityTypeName||"فعالیت فعلی"}</option>:null}
+      {person.activityTypeId>0&&!activities?.Data?.some(row=>Number(row.Value)===person.activityTypeId)?<option value={person.activityTypeId}>{person.activityTypeName||"فعالیت فعلی"}</option>:null}
       {(activities?.Data??[]).filter(row=>!isSoundOperator(row.Text)).map(row=><option key={row.Value} value={row.Value} disabled={row.Disabled}>{row.Text}</option>)}
     </SearchableSelect>
-    {jobsError||activitiesError?<button type="button" className="btn btn-outline" onClick={()=>{void retryJobs();void retryActivities();}}>خطای دریافت سمت و فعالیت؛ تلاش مجدد</button>:null}
+    {jobsError||activitiesError||jobs&&!jobs.IsSuccess||activities&&!activities.IsSuccess?<button type="button" className="btn btn-outline" onClick={()=>{void retryJobs();void retryActivities();}}>خطای دریافت سمت و فعالیت؛ تلاش مجدد</button>:null}
   </div>;
 }
 type ExternalResponse<T>={IsSuccess:boolean;Data:T[]|null;Message:string|null};
@@ -164,7 +165,7 @@ export default function IssueProfilePage(){
     ?planItems.Data.filter(item=>item.PlanId===selected?.planId):null;
   const [itemsDraft,setItemsDraft]=useState<EditableItem[]>([]);
   const [crewDraft,setCrewDraft]=useState<EditableCrew[]>([]);
-  const [editingCrewId,setEditingCrewId]=useState<string|null>(null);
+  const [crewEdit,setCrewEdit]=useState<EditableCrew|null>(null);
   const [addItemOpen,setAddItemOpen]=useState(false);
   const [newItemName,setNewItemName]=useState("");
   const [newItemSubject,setNewItemSubject]=useState("");
@@ -206,7 +207,7 @@ export default function IssueProfilePage(){
       setBroadcastDate(draft?.broadcastDate??selected.broadcastDate.slice(0,10));
       setStartTime(draft?.startTime??"");setOccasion(draft?.occasion??"");setStep(draft?.step??0);
       setDraftRevision(saved?.revision??0);setSavedAt(saved?.updatedAt??"");setIssuedProfileId(draft?.issuedProfileId??null);
-      setEditingCrewId(null);setEditingItemId(null);setItemEdit(null);setAddItemOpen(false);
+      setCrewEdit(null);setEditingItemId(null);setItemEdit(null);setAddItemOpen(false);
       setAxisTitle("");setKeywordInput("");setFieldErrors({});
       setReadyForecast(selected.id);
     }).catch(error=>{if(!cancelled)setMessage(apiErrorMessage(error,"خواندن پیش‌نویس ناموفق بود. دوباره تلاش کنید."));})
@@ -252,7 +253,27 @@ export default function IssueProfilePage(){
     setItemsDraft(rows=>[...rows,{rowId:crypto.randomUUID(),itemName:newItemName.trim(),subject:newItemSubject.trim(),duration:normalizeDuration(newItemDuration),productionType:""}]);
     setNewItemName("");setNewItemSubject("");setNewItemDuration("00:05:00");setAddItemOpen(false);setMessage("");
   }
-  function editCrew(id:string,patch:Partial<EditableCrew>){setCrewDraft(rows=>rows.map(row=>row.rowId===id?{...row,...patch}:row));}
+  function startCrewEdit(person?:EditableCrew){
+    setMessage("");
+    setCrewEdit(person??normalizeDraftCrew({rowId:crypto.randomUUID()}));
+  }
+  async function saveCrewEdit(){
+    if(!crewEdit||!draftReady||operationLock.current)return;
+    if(!crewEdit.personnelId||!crewEdit.personnelName.trim()||!crewEdit.activityTypeId||!crewEdit.activityTypeName.trim()){
+      setFieldErrors(errors=>({...errors,crew:"برای ثبت عامل، سمت، نام عامل و نوع فعالیت را تکمیل کنید."}));
+      return;
+    }
+    const rows=crewDraft.some(row=>row.rowId===crewEdit.rowId)
+      ?crewDraft.map(row=>row.rowId===crewEdit.rowId?crewEdit:row)
+      :[...crewDraft,crewEdit];
+    operationLock.current=true;setSaving(true);setMessage("");
+    try{
+      await persistDraft(step,issuedProfileId,draftRevision,false,rows);
+      setCrewDraft(rows);setCrewEdit(null);
+      setFieldErrors(errors=>({...errors,crew:undefined}));
+    }catch(error){setMessage(apiErrorMessage(error,"ثبت عامل انجام نشد. دوباره تلاش کنید."));}
+    finally{operationLock.current=false;setSaving(false);}
+  }
   const crewValid=crewDraft.filter(x=>x.personnelId>0&&x.personnelName.trim()&&x.activityTypeId>0);
   const programDuration=planData?minutesToTime(planData.Duration):"";
   const [startTime,setStartTime]=useState("");
@@ -292,16 +313,17 @@ export default function IssueProfilePage(){
     if(error){setMessage(error);return false;}
     setMessage("");return true;
   }
-  function snapshot(target=step,profileId=issuedProfileId):ProfileDraft{
-    return {version:1,forecastId,title:selected?.planName||selected?.mainTopic||"شناسنامه برنامه",step:target,startTime:normalizeStartTime(startTime)??startTime,broadcastDate,occasion,items:itemsDraft,crew:crewDraft.map(normalizeDraftCrew),itemsLoaded,crewLoaded,keywords,axes:newAxes,experts:expertRows,issuedProfileId:profileId,completed:false};
+  function snapshot(target=step,profileId=issuedProfileId,confirmedCrew=crewDraft):ProfileDraft{
+    return {version:1,forecastId,title:selected?.planName||selected?.mainTopic||"شناسنامه برنامه",step:target,startTime:normalizeStartTime(startTime)??startTime,broadcastDate,occasion,items:itemsDraft,crew:confirmedCrew.map(normalizeDraftCrew),itemsLoaded,crewLoaded,keywords,axes:newAxes,experts:expertRows,issuedProfileId:profileId,completed:false};
   }
-  async function persistDraft(target=step,profileId=issuedProfileId,revision=draftRevision,completed=false){
-    const {data}=await apiClient.put<SavedProfileDraft>(`/program-profiles/drafts/${forecastId}`,{revision,data:{...snapshot(target,profileId),completed}});
+  async function persistDraft(target=step,profileId=issuedProfileId,revision=draftRevision,completed=false,confirmedCrew=crewDraft){
+    const {data}=await apiClient.put<SavedProfileDraft>(`/program-profiles/drafts/${forecastId}`,{revision,data:{...snapshot(target,profileId,confirmedCrew),completed}});
     setDraftRevision(data.revision);setSavedAt(data.updatedAt);void refreshDrafts();
     return data.revision;
   }
   async function goToStep(target:number){
     if(!draftReady||operationLock.current)return;
+    if(crewEdit){setMessage("ابتدا عامل را ثبت کنید یا از ویرایش انصراف دهید.");return;}
     if(editingItemId){setMessage("ابتدا ویرایش آیتم را ثبت یا لغو کنید.");return;}
     if(target>step){for(let i=0;i<target;i++){if(!validateStep(i)){setStep(i);return;}}}
     operationLock.current=true;setSaving(true);setMessage("");
@@ -311,6 +333,7 @@ export default function IssueProfilePage(){
   }
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(operationLock.current||!draftReady)return;
+    if(crewEdit){setMessage("ابتدا عامل را ثبت کنید یا از ویرایش انصراف دهید.");return;}
     if(editingItemId){setMessage("ابتدا ویرایش آیتم را ثبت کنید.");return;}
     setMessage("");setFieldErrors({});
     const errors:{duration?:string;startTime?:string;crew?:string;items?:string}={};
@@ -497,23 +520,38 @@ export default function IssueProfilePage(){
         </div>
       </section>
       <section className={"pmd-wizard-panel "+(step===2?"":"hidden")} style={{marginTop:20}}>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3"><span className="rounded-lg border border-default-200 p-2 text-default-600"><Users size={22}/></span><div><h2 className="font-semibold">عوامل شناسنامه</h2><p className="mt-1 text-xs text-default-500">نام عامل از وب‌سرویس پرسنل قابل تغییر است؛ نوع فعالیت از اطلاعات پایه خوانده می‌شود.</p></div></div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3"><Users size={22}/><h2 className="font-semibold">عوامل شناسنامه</h2></div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-outline" disabled={crewLoading||!!crewEdit} onClick={()=>restoreExternal("crew")}><RefreshCcw size={16}/>بازخوانی عوامل</button>
+            <button type="button" className="btn btn-primary" disabled={!crewLoaded||!!crewEdit} onClick={()=>startCrewEdit()}><Plus size={16}/>افزودن عامل</button>
+          </div>
         </div>
-        <button type="button" className="btn btn-outline mb-4" disabled={crewLoading} onClick={()=>restoreExternal("crew")}><RefreshCcw size={16}/>بازخوانی عوامل</button>
-        <p className="mb-3 text-xs text-default-500">صدابردارها نمایش داده نمی‌شوند. بازخوانی، عوامل حذف‌شده را برمی‌گرداند و ویرایش‌های فعلی را حفظ می‌کند.</p>
         {crewLoading?<p role="status">در حال دریافت عوامل...</p>:null}
         {estimateError||estimateDetail&&!estimateDetail.IsSuccess?<p className="alert alert-error">دریافت عوامل ناموفق بود.</p>:null}
+        {crewEdit?<div className="mb-4 grid gap-3 rounded-xl border border-border p-4 md:grid-cols-2">
+          <CrewActivityEditor person={crewEdit} onChange={patch=>setCrewEdit(row=>row?{...row,...patch}:null)}/>
+          <PersonnelPicker networkId={selected?.networkId??0} jobId={crewEdit.jobId} value={crewEdit.personnelId} onChange={(id,name)=>setCrewEdit(row=>row?{...row,personnelId:id,personnelName:name}:null)}/>
+          <div className="flex flex-wrap gap-2 md:col-span-2">
+            <button type="button" className="btn btn-primary" onClick={()=>void saveCrewEdit()}><Check size={16}/>ثبت عامل</button>
+            <button type="button" className="btn btn-outline" onClick={()=>{setCrewEdit(null);setFieldErrors(errors=>({...errors,crew:undefined}));}}>انصراف</button>
+          </div>
+        </div>:null}
+        {fieldErrors.crew?<p className="mb-3 text-sm text-red-600" role="alert">{fieldErrors.crew}</p>:null}
         <div className="overflow-x-auto rounded-xl border border-default-200">
-          <table className="w-full text-right text-sm"><thead className="bg-default-50 text-default-600 dark:bg-default-100"><tr><th className="p-3">عامل</th><th className="p-3">نوع فعالیت</th><th className="w-16 p-3" aria-label="عملیات"></th></tr></thead>
-            <tbody className="divide-y divide-default-100">{crewDraft.map(person=><tr key={person.rowId} className="hover:bg-default-50/50"><td className="min-w-56 p-3">{editingCrewId===person.rowId||!person.personnelId?
-            <div className="flex items-center gap-2"><div className="min-w-0 flex-1"><PersonnelPicker networkId={selected?.networkId??0} jobId={person.jobId} value={person.personnelId} onChange={(id,name)=>editCrew(person.rowId,{personnelId:id,personnelName:name})}/></div>{editingCrewId===person.rowId?<button type="button" className="rounded-lg p-2 text-default-500 hover:bg-default-100" aria-label="بستن ویرایش عامل" onClick={()=>setEditingCrewId(null)}><X size={16}/></button>:null}</div>
-            :<div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="rounded-full border border-default-200 p-2 text-default-500"><UserRound size={16}/></span><span className="font-medium">{person.personnelName}</span></div><button type="button" className="inline-flex items-center gap-1 rounded-md border border-amber-300 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50" onClick={()=>setEditingCrewId(person.rowId)}><PenLine size={14}/> تغییر عامل</button></div>}</td><td className="p-3">{editingCrewId===person.rowId||!person.activityTypeId||!person.activityTypeName?<CrewActivityEditor person={person} onChange={patch=>editCrew(person.rowId,patch)}/>:<span className="text-sm text-default-700">{person.activityTypeName}</span>}</td><td className="p-3"><button type="button" title="حذف عامل" aria-label={`حذف عامل ${person.personnelName||"بدون نام"}`} className="rounded-md border border-red-200 px-2.5 py-1.5 text-red-600 hover:bg-red-50" onClick={()=>setCrewDraft(rows=>rows.filter(x=>x.rowId!==person.rowId))}><Trash2 size={17}/></button></td></tr>)}</tbody>
+          <table className="w-full text-right text-sm">
+            <thead className="bg-default-50 text-default-600"><tr><th className="p-3">عامل</th><th className="p-3">نوع فعالیت</th><th className="p-3" aria-label="عملیات"/></tr></thead>
+            <tbody className="divide-y divide-default-100">{crewDraft.map(person=><tr key={person.rowId}>
+              <td className="p-3"><span className="font-medium">{person.personnelId&&person.personnelName.trim()?person.personnelName:"عامل تعیین نشده"}</span></td>
+              <td className="p-3">{person.activityTypeName||person.jobName||"تعیین نشده"}</td>
+              <td className="p-3"><div className="flex flex-wrap gap-2">
+                <button type="button" className="btn btn-outline" disabled={!!crewEdit} onClick={()=>startCrewEdit(person)}><PenLine size={14}/>{person.personnelId&&person.personnelName.trim()?"تغییر عامل":"انتخاب عامل"}</button>
+                <button type="button" className="btn btn-outline text-red-600" disabled={!!crewEdit} aria-label={`حذف عامل ${person.personnelName||person.activityTypeName}`} onClick={()=>setCrewDraft(rows=>rows.filter(row=>row.rowId!==person.rowId))}><Trash2 size={16}/></button>
+              </div></td>
+            </tr>)}</tbody>
           </table>
-          {crewDraft.length===0?<p className="p-5 text-center text-default-500">عاملی انتخاب نشده است.</p>:null}
+          {!crewDraft.length?<p className="p-5 text-center text-default-500">عاملی در پیش‌نویس ثبت نشده است.</p>:null}
         </div>
-        {fieldErrors.crew?<p className="text-sm text-red-600">{fieldErrors.crew}</p>:null}
-        {crewDraft.some(x=>!x.personnelId||!x.activityTypeId)?<p className="mt-3 text-sm text-danger">ردیف‌های ناقص را حذف کنید یا اطلاعات آن‌ها را از وب‌سرویس تکمیل کنید.</p>:null}
       </section>
       </fieldset>
       <fieldset disabled={saving||!draftReady}>

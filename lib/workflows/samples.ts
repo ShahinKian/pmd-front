@@ -7,6 +7,7 @@ interface SampleNode {
   type: number;
   description?: string | null;
   assignedRole?: string | null;
+  assignedRoleId?: string | null;
   isStart?: boolean;
   allowBacktrack?: boolean;
   sortOrder: number;
@@ -61,6 +62,7 @@ async function createWorkflowSample(sample: WorkflowSample): Promise<WorkflowDef
       type: node.type,
       description: node.description ?? null,
       assignedRole: node.assignedRole ?? null,
+      assignedRoleId: node.assignedRoleId ?? null,
       isStart: node.isStart ?? false,
       allowBacktrack: node.allowBacktrack ?? false,
       sortOrder: node.sortOrder,
@@ -170,6 +172,30 @@ export function createForecastWorkflowSample() {
         outcome: "reject",
         priority: 2,
       },
+    ],
+  });
+}
+
+export const generalSupervisorProfileSampleName = "شناسنامه برنامه با ناظر عمومی";
+
+export function createGeneralSupervisorProfileSample(supervisorRoleId: string, planningRoleId: string) {
+  return createWorkflowSample({
+    name: generalSupervisorProfileSampleName,
+    description: "تهیه‌کننده، مدیر گروه، ناظر، مدیر پخش و مدیر اطلاعات برنامه‌ریزی به‌ترتیب شناسنامه را بررسی می‌کنند.",
+    nodes: [
+      { key: "producer", name: "ارسال تهیه‌کننده", type: 1, assignedRole: "Providers", isStart: true, sortOrder: 1, x: 1500, y: 180 },
+      { key: "group", name: "بررسی مدیر گروه", type: 1, assignedRole: "NetworkGroupManager", sortOrder: 2, x: 1200, y: 180 },
+      { key: "supervisor", name: "بررسی ناظر", type: 1, assignedRoleId: supervisorRoleId, sortOrder: 3, x: 900, y: 180 },
+      { key: "broadcast", name: "بررسی مدیر پخش", type: 1, assignedRole: "BroadcastManager", sortOrder: 4, x: 600, y: 180 },
+      { key: "planning", name: "تأیید مدیر اطلاعات برنامه‌ریزی", type: 1, assignedRoleId: planningRoleId, sortOrder: 5, x: 300, y: 180 },
+      { key: "end", name: "تأیید نهایی", type: 1, sortOrder: 6, x: 0, y: 180 },
+    ],
+    transitions: [
+      { from: "producer", to: "group", name: "ارسال به مدیر گروه", outcome: "submit", priority: 0 },
+      { from: "group", to: "supervisor", name: "ارجاع به ناظر", outcome: "approve", priority: 0 },
+      { from: "supervisor", to: "broadcast", name: "ارجاع به مدیر پخش", outcome: "approve", priority: 0 },
+      { from: "broadcast", to: "planning", name: "ارجاع به مدیر اطلاعات برنامه‌ریزی", outcome: "approve", priority: 0 },
+      { from: "planning", to: "end", name: "تأیید نهایی", outcome: "approve", priority: 0 },
     ],
   });
 }
