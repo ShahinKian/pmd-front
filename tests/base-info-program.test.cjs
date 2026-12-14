@@ -81,3 +81,49 @@ test("shows only plans whose broadcast period includes today and diagnoses unava
   assert.deepEqual(detailIds, [32, 33, 34, 35, 36]);
   assert.equal(JSON.stringify(result).includes("internal network details"), false);
 });
+
+test("uses plan detail and estimate names when the network catalog cannot load", async () => {
+  const { BaseInfoError } = load("lib/base-info/types.ts");
+  const links = [41, 42, 43, 44].map(planId => ({
+    planId, providerId: 7, assignedAt: "2026-03-01T00:00:00Z",
+  }));
+  const detailIds = [];
+  const estimateIds = [];
+  const { GET } = load("app/api/plan-providers/my/plans/enriched/route.ts", {
+    "next/server": { NextResponse: Response },
+    "@/lib/auth/request": { authenticatedPmdFetch: async () => ({ response: Response.json(links) }) },
+    "@/lib/auth/upstream": { readUpstreamBody: response => response.json() },
+    "@/lib/base-info/types": { BaseInfoError },
+    "@/lib/base-info/plan-period": { currentTehranDate: () => "2026-03-24", readPlanPeriod },
+    "@/lib/base-info/service": { baseInfoService: {
+      getNetworks: async () => { throw new BaseInfoError("UNAUTHORIZED", "Catalog access denied."); },
+      getPlanDetail: async planId => {
+        detailIds.push(planId);
+        if (planId === 44) return { Data: { PlanId: 44, PlanName: "برنامهٔ بدون بازه" } };
+        return { Data: {
+          PlanId: planId, StartDate: "2026-03-24", EndDate: "2026-03-24",
+          ...(planId === 41 ? { PlanName: "نام از جزئیات" } : {}),
+        } };
+      },
+      getEstimate: async planId => {
+        estimateIds.push(planId);
+        return { Data: planId === 42
+          ? [{ PlanId: "42", PlanName: "نام از برآورد", NetworkId: 10, NetworkGroupId: 20 }]
+          : { PlanId: 999, PlanName: "نام برنامهٔ اشتباه" } };
+      },
+    } },
+  });
+
+  const response = await GET({ nextUrl: new URL("https://pmd.test/my/plans?activeOnly=true") });
+  const result = await response.json();
+
+  assert.deepEqual(detailIds, [41, 42, 43, 44]);
+  assert.deepEqual(estimateIds, [42, 43]);
+  assert.deepEqual(result.plans.map(({ planId, title }) => [planId, title]), [
+    [41, "نام از جزئیات"], [42, "نام از برآورد"], [43, "برنامه با شناسهٔ ۴۳"],
+  ]);
+  assert.equal(result.plans[1].networkId, 10);
+  assert.equal(result.plans[1].networkGroupId, 20);
+  assert.equal(result.nameUnavailableCount, 1);
+  assert.deepEqual(result.scheduleIssues, ["INVALID_PERIOD"]);
+});

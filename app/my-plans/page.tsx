@@ -42,10 +42,13 @@ export default function MyPlansPage() {
       {isLoading ? <div className="card">در حال دریافت برنامه‌ها...</div> : null}
       {error ? <div className="alert alert-error">دریافت برنامه‌های تهیه‌کننده انجام نشد.</div> : null}
 
-      {data?.scheduleUnavailableCount ? (
+      {data && (data.scheduleUnavailableCount > 0 || data.nameUnavailableCount > 0) ? (
         <div className="alert alert-error mb-4" role="alert">
           <div>
-            <p>بازهٔ زمانی {data.scheduleUnavailableCount.toLocaleString("fa-IR")} برنامه قابل بررسی نبود.</p>
+            {data.scheduleUnavailableCount > 0 &&
+              <p>بازهٔ زمانی {data.scheduleUnavailableCount.toLocaleString("fa-IR")} برنامه قابل بررسی نبود.</p>}
+            {data.nameUnavailableCount > 0 &&
+              <p>نام {data.nameUnavailableCount.toLocaleString("fa-IR")} برنامهٔ فعال دریافت نشد. شناسهٔ آن‌ها در فهرست آمده است.</p>}
             {data.scheduleIssues?.map(issue => <p key={issue}>{scheduleIssueLabels[issue]}</p>)}
           </div>
           <button type="button" className="underline" disabled={isValidating} onClick={() => void mutate()}>

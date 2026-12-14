@@ -8,15 +8,32 @@ import { currentTehranDate, readPlanPeriod } from "@/lib/base-info/plan-period";
 import type { ActiveProviderPlans, PlanProviderLink, PlanScheduleIssue } from "@/lib/plan-providers/types";
 
 type ResolvedPlan = {
-  title: string;
+  title: string | null;
   networkId: number;
   networkGroupId: number;
   period: ReturnType<typeof readPlanPeriod>;
 };
 
-function positiveInt(value: string): number | null {
+function positiveInt(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
   const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function readPlanIdentity(data: unknown, planId: number) {
+  const sources = Array.isArray(data) ? data : [data];
+  const matches = sources.flatMap(source => {
+    if (!source || typeof source !== "object" || Array.isArray(source)) return [];
+    const fields = Object.fromEntries(Object.entries(source).map(([key, value]) => [key.toLowerCase(), value]));
+    return positiveInt(fields.planid) === planId ? [fields] : [];
+  });
+  const fields = matches.length === 1 ? matches[0] : undefined;
+  const name = fields?.planname;
+  return {
+    title: typeof name === "string" && name.trim() ? name.trim() : null,
+    networkId: positiveInt(fields?.networkid),
+    networkGroupId: positiveInt(fields?.networkgroupid),
+  };
 }
 
 async function resolvePlanNames(planIds: number[]): Promise<Map<number, ResolvedPlan>> {
@@ -58,7 +75,7 @@ async function resolvePlanNames(planIds: number[]): Promise<Map<number, Resolved
           if (!planId || !unresolved.delete(planId)) continue;
 
           resolved.set(planId, {
-            title: plan.Text?.trim() || "نام برنامه در دسترس نیست",
+            title: plan.Text?.trim() || null,
             networkId,
             networkGroupId: batch[index],
             period: readPlanPeriod(plan, planId),
@@ -107,36 +124,75 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(enriched);
 
   const today = currentTehranDate();
-  const result: ActiveProviderPlans = { plans: [], scheduleUnavailableCount: 0, scheduleIssues: [] };
+  const result: ActiveProviderPlans = {
+    plans: [], scheduleUnavailableCount: 0, scheduleIssues: [], nameUnavailableCount: 0,
+  };
   const scheduleIssues = new Set<PlanScheduleIssue>();
   const batchSize = 6;
-  for (let offset = 0; offset < enriched.length; offset += batchSize) {
-    const batch = enriched.slice(offset, offset + batchSize);
-    const periods = await Promise.allSettled(batch.map(async plan => {
-      const knownPeriod = resolved.get(plan.planId)?.period;
-      if (knownPeriod) return knownPeriod;
+  for (let offset = 0; offset < links.length; offset += batchSize) {
+    const batch = links.slice(offset, offset + batchSize);
+    const periods = await Promise.allSettled(batch.map(async link => {
+      const known = resolved.get(link.planId);
+      let period = known?.period;
+      let title = known?.title ?? null;
+      let networkId = known?.networkId ?? null;
+      let networkGroupId = known?.networkGroupId ?? null;
 
-      // A server-wide configuration or credential error applies to every detail request.
-      if (lookupError instanceof BaseInfoError &&
-          (lookupError.code === "CONFIGURATION" || lookupError.code === "UNAUTHORIZED")) {
-        throw lookupError;
+      // A missing server configuration affects every endpoint. An access error can be endpoint-specific.
+      if (lookupError instanceof BaseInfoError && lookupError.code === "CONFIGURATION") throw lookupError;
+
+      if (!period || (!title && period.startDate <= today && today <= period.endDate)) {
+        try {
+          const { Data } = await baseInfoService.getPlanDetail(link.planId);
+          period ??= readPlanPeriod(Data, link.planId);
+          const identity = readPlanIdentity(Data, link.planId);
+          title ??= identity.title;
+          networkId ??= identity.networkId;
+          networkGroupId ??= identity.networkGroupId;
+        } catch (error) {
+          if (!period) throw error;
+        }
       }
 
-      const detail = await baseInfoService.getPlanDetail(plan.planId);
-      return readPlanPeriod(detail.Data, plan.planId);
+      if (!period) return { status: "invalid-period" } as const;
+      if (period.startDate > today || today > period.endDate) return { status: "inactive" } as const;
+
+      if (!title) {
+        try {
+          const estimate = readPlanIdentity((await baseInfoService.getEstimate(link.planId)).Data, link.planId);
+          title = estimate.title;
+          if (networkId === null || estimate.networkId === networkId) {
+            networkId ??= estimate.networkId;
+            networkGroupId ??= estimate.networkGroupId;
+          }
+        } catch {
+          // A verified schedule is still valid when its display name is unavailable.
+        }
+      }
+
+      return {
+        status: "active",
+        missingName: !title,
+        plan: {
+          ...link,
+          ...period,
+          title: title ?? `برنامه با شناسهٔ ${link.planId.toLocaleString("fa-IR", { useGrouping: false })}`,
+          networkId,
+          networkGroupId,
+        },
+      } as const;
     }));
-    for (const [index, response] of periods.entries()) {
-      const plan = batch[index];
+    for (const response of periods) {
       if (response.status === "rejected") {
         const error: unknown = response.reason;
-        const scheduleIssue = error instanceof BaseInfoError ? error.code : "UPSTREAM";
         result.scheduleUnavailableCount++;
-        scheduleIssues.add(scheduleIssue);
-      } else if (!response.value) {
+        scheduleIssues.add(error instanceof BaseInfoError ? error.code : "UPSTREAM");
+      } else if (response.value.status === "invalid-period") {
         result.scheduleUnavailableCount++;
         scheduleIssues.add("INVALID_PERIOD");
-      } else if (response.value.startDate <= today && today <= response.value.endDate) {
-        result.plans.push({ ...plan, ...response.value });
+      } else if (response.value.status === "active") {
+        result.plans.push(response.value.plan);
+        if (response.value.missingName) result.nameUnavailableCount++;
       }
     }
   }

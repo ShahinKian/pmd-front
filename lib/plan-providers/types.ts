@@ -17,5 +17,6 @@ export type PlanScheduleIssue = BaseInfoErrorCode | "INVALID_PERIOD";
 export interface ActiveProviderPlans {
   plans: (EnrichedProviderPlan & { startDate: string; endDate: string })[];
   scheduleUnavailableCount: number;
+  nameUnavailableCount: number;
   scheduleIssues: PlanScheduleIssue[];
 }
